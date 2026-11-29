@@ -1,6 +1,6 @@
 ---
 title: "Tynet HCPBridge"
-date-published: 2026-11-29
+date-published: 2026-11-28
 type: misc
 standard: global
 board: esp32
@@ -44,6 +44,17 @@ Follow our detailed
 3. Adopt it in Home Assistant once configured and connected to your Wi-Fi.
 4. Disconnect the USB-C cable and connect to your Hörmann motor's BUS port via the provided RJ12 cable.
 5. Execute a BUS scan on your garage motor (see user manual of your motor).
+
+## Door Motor compatibility
+
+The ESPHome firmware works with Series 4 products from Hörmann. The following drives/motors have been tested:
+
+* SupraMatic E/P/H 4
+* ProMatic 4
+* Duramatic
+* Liftronic 500-2, Liftronic 700-2, Liftronic 800-2
+* RollMatic 2
+* A545
 
 ## Pinout
 
