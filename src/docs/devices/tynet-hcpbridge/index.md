@@ -24,7 +24,6 @@ Features:
 - Control: open, close, stop, light toggle, set position (half/vent/custom)
 - On-board AHT20 sensor (temperature & humidity)
 - Home Assistant Auto Discovery via ESPHome
-- Web interface for door control
 - First-use hotspot (for out-of-the-box Wi-Fi setup)  
 - Connects to the strongest AP if the SSID is broadcast by several access points
 - Multiple expansion ports to add sensors
@@ -49,12 +48,12 @@ Follow our detailed
 
 The ESPHome firmware works with Series 4 products from Hörmann. The following drives/motors have been tested:
 
-* SupraMatic E/P/H 4
-* ProMatic 4
-* Duramatic
-* Liftronic 500-2, Liftronic 700-2, Liftronic 800-2
-* RollMatic 2
-* A545
+- SupraMatic E/P/H 4
+- ProMatic 4
+- Duramatic
+- Liftronic 500-2, Liftronic 700-2, Liftronic 800-2
+- RollMatic 2
+- A545
 
 ## Pinout
 
