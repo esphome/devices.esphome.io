@@ -7,6 +7,10 @@ board: esp32
 difficulty: 3
 ---
 
+![Sonoff POW Ring (POWCT)](POWCT.jpg "Sonoff POW Ring (POWCT)")
+
+![Sonoff POW Ring (POWCT) inside](POWCT_inside.jpg "Sonoff POW Ring (POWCT) inside")
+
 ## GPIO Pinout
 
 | Pin    | Function                           |
