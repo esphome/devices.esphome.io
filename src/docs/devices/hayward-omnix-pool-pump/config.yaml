@@ -29,7 +29,8 @@ external_components:
     components: [hayward_pump]
 
 # Wired Ethernet for the Olimex ESP32-POE-ISO. For a board without Ethernet,
-# replace this block with a wifi block in your own config.
+# replace this block with a wifi block in your own config, and either change
+# the ethernet_info text sensor to wifi_info or remove it.
 ethernet:
   type: LAN8720
   mdc_pin: GPIO23

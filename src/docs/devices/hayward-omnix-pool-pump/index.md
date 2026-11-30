@@ -83,7 +83,8 @@ starts the login. If that wait is skipped, the pump answers reads with ATT error
 
 On a non ISO Olimex ESP32-POE, do not leave USB and PoE connected at the same
 time. If you use a board without Ethernet, replace the `ethernet` block with a
-`wifi` block in your own config.
+`wifi` block in your own config, and either change the `ethernet_info` text
+sensor to `wifi_info` or remove it.
 
 ## Configuration
 
