@@ -29,12 +29,12 @@ and everything needed is on them:
 
 | Board pad | Chip pin | Use |
 |---|---|---|
-| TX0 | PA16 (TX2) | Chip's log/download UART TX ‚Üí adapter RX |
-| RX0 | PA15 (RX2) | Chip's log/download UART RX ‚Üê adapter TX |
+| TX0 | PA16 (TX2) | Chip's log/download UART TX → adapter RX |
+| RX0 | PA15 (RX2) | Chip's log/download UART RX ← adapter TX |
 | VCC | 3.3 V | Power from the adapter (or feed 5 V on the **+5V** pad and let the board regulate) |
 | GND | GND | Ground |
 | GPIO2 | PA00 | Boot strap: **tie to 3.3 V** for download mode |
-| GPIO1 | PA13 | Boot strap: **pull to 3.3 V through ~4.7 kŒ©** for download mode |
+| GPIO1 | PA13 | Boot strap: **pull to 3.3 V through ~4.7 kΩ** for download mode |
 
 The board must be disconnected from mains. Separate the logic board from the power board, and power it
 from the adapter or the +5V pad.

@@ -1,0 +1,44 @@
+esphome:
+  name: wyze-switch
+  friendly_name: Wyze Switch
+
+rtl87xx:
+  board: generic-rtl8720cm-4mb-1712k
+
+logger:
+
+wifi:
+  ap: {}
+
+captive_portal:
+
+switch:
+  - platform: gpio
+    name: "Relay"
+    id: relay
+    pin: PA18
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - output.turn_on: status_led
+    on_turn_off:
+      - output.turn_off: status_led
+
+binary_sensor:
+  - platform: gpio
+    name: "Button"
+    pin:
+      number: PA23
+      mode: INPUT_PULLUP
+      inverted: true
+    # Without this debounce, switching the relay glitches the button input and a
+    # remote OFF command bounces straight back ON within a few milliseconds.
+    filters:
+      - delayed_on: 30ms
+      - delayed_off: 30ms
+    on_press:
+      - switch.toggle: relay
+
+output:
+  - platform: gpio
+    id: status_led
+    pin: PA01
