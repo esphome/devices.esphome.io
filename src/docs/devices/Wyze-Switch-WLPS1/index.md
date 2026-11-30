@@ -9,7 +9,7 @@ difficulty: 4
 
 ## General Notes
 
-This is the single-pole Wyze in-wall switch, model **WLPS1**. The logic board inside is an OEM board
+This is the single-pole [Wyze Switch][3] in-wall switch, model **WLPS1** ([support page][4]). The logic board inside is an OEM board
 marked **D-SWC-A28-03B-A** (the stock firmware identifies itself as Leedarson model `LD_SS1`, module
 `M-LDK72B600A`). It carries a small module marked **V2.0** with a **Realtek RTL8720CM** and a
 **GigaDevice GD25Q32** (4 MB) flash chip, so it runs ESPHome through [LibreTiny][1], not as an ESP device.
@@ -93,3 +93,5 @@ checked by measuring 3.3 V on the board's **RELAY** test pad when the relay is s
 
 [1]: https://docs.libretiny.eu/boards/generic-rtl8720cm-4mb-1712k/
 [2]: https://docs.libretiny.eu/docs/flashing/tools/ltchiptool/
+[3]: https://wyze.com/wyze-light-switch.html
+[4]: https://support.wyze.com/hc/en-us/articles/4406250927515-About-Wyze-Switch
