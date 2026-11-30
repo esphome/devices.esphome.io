@@ -10,8 +10,6 @@ logger:
 wifi:
   ap: {}
 
-captive_portal:
-
 switch:
   - platform: gpio
     name: "Relay"
