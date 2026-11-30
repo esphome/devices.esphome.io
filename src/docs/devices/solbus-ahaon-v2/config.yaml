@@ -29,6 +29,8 @@ vbus:
 # For a natively supported controller, replace this block with e.g.
 #   - platform: vbus
 #     model: deltasol_cs_plus
+#     temperature_1:
+#       name: "Collector Temperature"
 sensor:
   - platform: vbus
     model: custom
