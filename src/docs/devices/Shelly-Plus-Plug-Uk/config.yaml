@@ -50,6 +50,7 @@ globals:
 binary_sensor:
   - platform: gpio
     name: "Internal Switch"
+    id: push_button
     internal: true
     pin:
       number: GPIO4
@@ -57,13 +58,17 @@ binary_sensor:
       mode:
         input: true
         pullup: true
+    on_click:
+      - switch.toggle: relay
+    filters:
+      - delayed_on_off: 5ms
 
 switch:
   - platform: gpio
     pin: GPIO32
     id: relay
     name: Relay
-    restore_mode: RESTORE_DEFAULT_OFF
+    restore_mode: RESTORE_DEFAULT_OFF 
 
 sensor:
   - platform: ntc
