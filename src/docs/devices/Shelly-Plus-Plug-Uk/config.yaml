@@ -103,8 +103,8 @@ sensor:
     sel_pin:
       number: GPIO27
       inverted: true
-    cf_pin: GPIO25
-    cf1_pin: GPIO33
+    cf_pin: GPIO33
+    cf1_pin: GPIO25
     current_resistor: ${current_res}
     voltage_divider: ${voltage_div}
     change_mode_every: 1

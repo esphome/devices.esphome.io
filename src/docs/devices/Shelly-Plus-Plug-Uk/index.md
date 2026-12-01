@@ -14,8 +14,8 @@ board: esp32
 | GPIO32 | Relay                       |
 | GPIO34 | Internal Temperature NTC10k |
 | GPIO27 | HLW8012 SEL                 |
-| GPIO10 | " CF                        |
-| GPIO22 | " CF1 Pin                   |
+| GPIO33 | " CF                        |
+| GPIO25 | " CF1 Pin                   |
 | GPIO12 | Red LED                     |
 | GPIO26 | Green LED                   |
 | GPIO14 | Blue LED                    |
