@@ -19,7 +19,7 @@ SKU: CCF-903
 | ------ | ---------------------------------------- |
 | GPIO14 | Ultrasonic Power*                        |
 | GPIO12 | Control Button (HIGH = off, LOW = on)    |
-| GPIO13 | System Timer DONE (TP5111)               |
+| GPIO13 | System Timer DONE (TPL5111)               |
 | GPIO15 | Analog Switch SELECT (SN74LVC1G3157)     |
 | GPIO2  | Control Board LED (HIGH = off, LOW = on) |
 | GPIO0  | UART download                            |
