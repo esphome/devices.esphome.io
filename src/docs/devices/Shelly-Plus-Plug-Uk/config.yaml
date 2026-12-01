@@ -4,13 +4,13 @@
 # Install Tasmota first: https://github.com/tasmota/mgos32-to-tasmota32
 # Use Shelly Plus Plug S config for Tasmota
 # Follow steps to migrate from tasmota: https://esphome.io/guides/migrate_sonoff_tasmota/
-# Don't forget to perform partition table migration: https://esphome.io/guides/migrate_sonoff_tasmota/#esp32-partition-table-migration
+# Don't forget to perform partition table migration.
 
 substitutions:
   device_name: shelly-plus-plug-uk
   friendly_name: Shelly Plus Plug UK
-  max_power: "1500" # 2000
-  max_temp: "65.0" # 70.0
+  max_power: "1500"
+  max_temp: "65.0"
   # Higher value gives lower watt readout.
   current_res: "0.001"
   # Lower value gives lower voltage readout.
@@ -54,7 +54,7 @@ binary_sensor:
     internal: true
     pin:
       number: GPIO4
-      inverted: yes
+      inverted: true
       mode:
         input: true
         pullup: true
@@ -68,7 +68,7 @@ switch:
     pin: GPIO32
     id: relay
     name: Relay
-    restore_mode: RESTORE_DEFAULT_OFF 
+    restore_mode: RESTORE_DEFAULT_OFF
 
 sensor:
   - platform: ntc
@@ -83,18 +83,18 @@ sensor:
       reference_resistance: 10kOhm
       reference_temperature: 298.15K
     on_value:
-       then:
-         - if:
-             condition:
-               lambda: 'return x > ${max_temp} && id(relay).state;'
-             then:
-               - switch.turn_off: relay
-               - homeassistant.action:
-                   action: persistent_notification.create
-                   data:
-                     title: Message from ${device_name}
-                   data_template:
-                     message: Switch turned off because temperature exceeded ${max_temp} °C
+      then:
+        - if:
+          condition:
+            lambda: 'return x > ${max_temp} && id(relay).state;'
+          then:
+            - switch.turn_off: relay
+            - homeassistant.action:
+                action: persistent_notification.create
+                data:
+                  title: Message from ${device_name}
+                data_template:
+                  message: Switch turned off because temperature exceeded ${max_temp} °C
   - platform: resistance
     id: temp_resistance_reading
     sensor: temp_analog_reading
