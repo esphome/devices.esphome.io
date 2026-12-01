@@ -11,10 +11,12 @@ difficulty: 1
 
 ![embinotec-ir_booster](embinotec-ir_booster.png)
 
-embinotec ir-booster is a small but powerfull ir tranceiver devices.
-The ir-booster could read all 38kHz based ir signals and decode the ususal protocols and commands.
+embinotec ir-booster is a small but powerfull ir tranceiver devices and the missing link
+between old infrared devices and modern smart home systems.
+The ir-booster could read all 38 kHz based ir signals and decode the ususal protocols and commands.
 With five high power ir LEDS the device sends the ir signals everywhere in a 180 degrees sphere.
 An additional temperature and humidity sensor gives you more access over your rooms climate.
+A status LED indicates the devies health status.
 
 Hardware is available at [embinotec.de/produktseite/ir-booster](https://www.embinotec.de/produktseite/ir-booster)
 
