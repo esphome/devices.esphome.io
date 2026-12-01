@@ -8,6 +8,8 @@ difficulty: 4
 project-url: https://www.aliexpress.com/item/1005011626256764.html
 ---
 
+![Tuya S08Pro IR Remote](s08pro.jpg "Tuya S08Pro IR Remote")
+
 ## General Notes
 
 Tuya Wi-Fi IR blaster sold as "S08Pro" (PCB marking `S06Pro-A-WB3S 2023-07-15`), with an AHT20 temperature and
