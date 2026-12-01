@@ -6,6 +6,8 @@ standard: uk
 board: esp32
 ---
 
+![Shelly Plus Plug UK](shelly-plus-plug-uk.webp)
+
 ## GPIO Pinout
 
 | Pin    | Function                    |
