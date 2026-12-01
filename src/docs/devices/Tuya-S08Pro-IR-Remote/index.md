@@ -5,13 +5,15 @@ type: misc
 standard: global
 board: bk72xx
 difficulty: 4
+project-url: https://www.aliexpress.com/item/1005011626256764.html
 ---
 
 ## General Notes
 
 Tuya Wi-Fi IR blaster sold as "S08Pro" (PCB marking `S06Pro-A-WB3S 2023-07-15`), with an AHT20 temperature and
 humidity sensor. The Wi-Fi module is a Tuya WB3S (Beken BK7231T, 2 MB flash). Tested with stock Tuya firmware
-SDK 1.0.6, app 1.1.80, product key `whs3cty93fzrqkpt`.
+SDK 1.0.6, app 1.1.80, product key `whs3cty93fzrqkpt`. Bought from
+[this AliExpress listing](https://www.aliexpress.com/item/1005011626256764.html).
 
 The pins differ from the S08 and from the S06Pro, so configs for those models do not work on this board.
 
