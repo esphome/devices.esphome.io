@@ -1,0 +1,69 @@
+esphome:
+  name: s08pro-ir-remote
+  friendly_name: S08Pro IR Remote
+
+bk72xx:
+  board: wb3s
+
+wifi:
+  ap:
+
+# UART1 (P10/P11) is the link to the U3 helper MCU, so logs go to UART2 (P0/P1)
+logger:
+  hardware_uart: UART2
+
+# U3 helper MCU: Tuya serial protocol, reports the AHT20 readings as datapoints
+uart:
+  rx_pin: RX1
+  tx_pin: TX1
+  baud_rate: 9600
+
+tuya:
+  # U3 asks the module to drive the Wi-Fi status LED itself (working mode 09 06)
+  status_pin: P9
+
+binary_sensor:
+  - platform: gpio
+    id: button
+    name: Button
+    pin:
+      number: P6
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+
+remote_transmitter:
+  id: ir_tx
+  pin: P26
+  carrier_duty_percent: 50%
+
+remote_receiver:
+  id: ir_rx
+  pin:
+    number: P8
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  dump: all
+
+sensor:
+  - platform: tuya
+    id: temperature
+    name: Temperature
+    sensor_datapoint: 101
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+  - platform: tuya
+    id: humidity
+    name: Humidity
+    sensor_datapoint: 102
+    unit_of_measurement: "%"
+    device_class: humidity
+    state_class: measurement
+    accuracy_decimals: 0
