@@ -138,7 +138,7 @@ code updates.
 Datasheet:
 [https://www.dypcn.com/2cm-blind-zone-ip67-high-precision-ultrasonic-sensor-product/](https://www.dypcn.com/2cm-blind-zone-ip67-high-precision-ultrasonic-sensor-product/)
 
-![alt text](Ultrasonic.png "JSN-SR04T Waterproof Ultrasonic Range Finder")
+![DYP-A22 ultrasonic sensor](Ultrasonic.png "DYP-A22 Ultrasonic Sensor")
 
 The Ultrasonic sensor seems to be a DYP-A22 with PWM Control. In this configuration, the DYP-A22 operates using trigger
 and echo pulses
