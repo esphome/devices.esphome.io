@@ -30,5 +30,5 @@ BL0942 metering chip measures voltage, current, power, frequency, and energy con
 
 The configuration below requires ESPHome 2026.10.0 or newer and supports ESPHome OTA updates.
 
-```yaml url=https://raw.githubusercontent.com/athom-tech/esp32-configs/1fec1012634ab1630312c3aa3e7cd174c54fcd2c/athom-smart-plug-v5.yaml
+```yaml url=https://github.com/athom-tech/esp32-configs/blob/main/athom-smart-plug-v5.yaml
 ```
