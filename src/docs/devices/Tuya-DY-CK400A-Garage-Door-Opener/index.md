@@ -43,13 +43,14 @@ version 1.0.0), which has three datapoints:
 | 101       | bool | The contact, on while the gate is open                           |
 
 - The MCU reports datapoints 1 and 101 only when the contact changes, and never answers the datapoint query
-  (`0x08`). So ESPHome logs `Initialization failed. Current init_state: 4`, and after boot the contact is unknown
-  until the gate next moves. The original Tuya firmware asks the same way and gets no answer either. See
-  [esphome/issues#6503](https://github.com/esphome/issues/issues/6503).
-- A `tuya` switch on datapoint 1 doesn't fit. The `tuya` component skips a write equal to the MCU's last report,
-  which here changes only with the contact, and until the MCU's first report after boot it sends a write up to 5
-  times, each one another press. The configuration below sends the press once with a
-  [UART button](https://esphome.io/components/button/uart/).
+  (`0x08`), so after boot the contact is unknown until the gate next moves. The original Tuya firmware asks the
+  same way and gets no answer either. See [esphome/issues#6503](https://github.com/esphome/issues/issues/6503).
+  `datapoint_query: false` skips the query, so the initialization finishes without it.
+- A `tuya` switch on datapoint 1 doesn't fit: the `tuya` component skips a write equal to the MCU's last report,
+  which here changes only with the contact. The Press button forces one write.
+- In ESPHome 2026.11 the `tuya` component has no `datapoint_query`, and until the MCU's first report after boot it
+  sends a write up to 5 times, each one another press. So the configuration takes `tuya` from
+  [esphome/esphome#23704](https://github.com/esphome/esphome/pull/23704), which sends a write once, until it ships.
 
 ## Basic Configuration
 

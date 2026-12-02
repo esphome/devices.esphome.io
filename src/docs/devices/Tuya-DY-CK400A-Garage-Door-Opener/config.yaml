@@ -1,6 +1,12 @@
 esphome:
   name: tuya-dy-ck400a
 
+# TODO: remove once https://github.com/esphome/esphome/pull/23704 and https://github.com/esphome/esphome/pull/22520,
+# which it includes, are merged and released
+external_components:
+  - source: github://pr#23704
+    components: [tuya]
+
 # TYWE1S module: ESP8266EX with 2MB flash
 esp8266:
   board: esp_wroom_02
@@ -19,6 +25,9 @@ uart:
   baud_rate: 9600
 
 tuya:
+  id: tuya_mcu
+  # The MCU never answers the datapoint query
+  datapoint_query: false
 
 binary_sensor:
   # On while the gate is open. The MCU reports it only when it changes.
@@ -27,15 +36,3 @@ binary_sensor:
     name: Contact
     device_class: garage_door
     sensor_datapoint: 101
-
-button:
-  # One press of the gate's button: the MCU presses it on every write of datapoint 1, whatever the value. The
-  # frame (datapoint 1, bool, on) goes straight to the UART, once. The tuya component skips a write equal to the
-  # MCU's last report, and until the MCU's first report after boot it sends a write up to 5 times.
-  # TODO: switch to the tuya component's forced write once https://github.com/esphome/esphome/pull/22520 is
-  # merged and released, if it sends a write once
-  - platform: uart
-    id: press
-    name: Press
-    uart_id: tuya_uart
-    data: [0x55, 0xAA, 0x00, 0x06, 0x00, 0x05, 0x01, 0x01, 0x00, 0x01, 0x01, 0x0E]

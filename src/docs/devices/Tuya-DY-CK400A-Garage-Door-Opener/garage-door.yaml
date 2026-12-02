@@ -1,3 +1,13 @@
+button:
+  # One press of the gate's button: the MCU presses it on every write of datapoint 1, whatever the value. The write
+  # is forced, because the tuya component skips a write equal to the MCU's last report, and this MCU reports only
+  # when the contact changes.
+  - platform: template
+    id: press
+    name: Press
+    on_press:
+      - lambda: "id(tuya_mcu).force_set_boolean_datapoint_value(1, true);"
+
 cover:
   # The board behind the button starts, stops or reverses the motor on each press, so open and close press only
   # when the contact shows the gate on the other side. While the contact is unknown, they don't press: a guess
