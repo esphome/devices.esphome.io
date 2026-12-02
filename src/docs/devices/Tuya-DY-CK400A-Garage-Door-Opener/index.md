@@ -18,7 +18,7 @@ difficulty: 3
 Tuya Convert was not able to work for this device (with firmware v3.1.4). If your device has an older firmware, it may
 be worth a try.
 
-This device is powered by a [TYWE1S](https://developer.tuya.com/docs/iot/wifie1smodule?id=K9605thnvg3e7) board
+This device is powered by a [TYWE1S](https://developer.tuya.com/en/docs/iot/wifie1smodule?id=K9605thnvg3e7) board
 (ESP8266EX with 2MB flash), you can boot it in flash mode by grounding IO0. Then you can use U0TX and U0RX. You can
 either power the device using the built-in USB, or power it through the 3.3V pin.
 
@@ -46,9 +46,9 @@ version 1.0.0), which has three datapoints:
   (`0x08`). So ESPHome logs `Initialization failed. Current init_state: 4`, and after boot the contact is unknown
   until the gate next moves. The original Tuya firmware asks the same way and gets no answer either. See
   [esphome/issues#6503](https://github.com/esphome/issues/issues/6503).
-- A `tuya` switch on datapoint 1 doesn't fit. Until its initialization finishes, which on this MCU takes the first
-  contact report, the `tuya` component retries a write the MCU doesn't answer up to 5 times, and every retry is
-  another press. The configuration below sends the press once with a
+- A `tuya` switch on datapoint 1 doesn't fit. The `tuya` component skips a write equal to the MCU's last report,
+  which here changes only with the contact, and until the MCU's first report after boot it sends a write up to 5
+  times, each one another press. The configuration below sends the press once with a
   [UART button](https://esphome.io/components/button/uart/).
 
 ## Basic Configuration
@@ -59,7 +59,8 @@ version 1.0.0), which has three datapoints:
 ## Garage door cover
 
 The cover presses only when the contact doesn't already show the gate where it was asked to go. It knows open and
-closed, not the position in between, so to stop a moving gate, use the Press button.
+closed, not the position in between, so to stop a moving gate, use the Press button. Until the first contact
+report after boot, the cover shows open and both Open and Close press.
 
 ```yaml file=garage-door.yaml
 ```
@@ -68,7 +69,8 @@ closed, not the position in between, so to stop a moving gate, use the Press but
 
 After an update or a restart of the ESP, the MCU still has the gate's state but won't report it until the gate
 moves. This keeps the last report in RTC memory, which survives a reboot but not a power cut, and drops it if the ESP
-was off for more than 2 minutes.
+was off for more than 2 minutes. If the gate moves while the ESP is restarting, the MCU's report is lost and the
+contact shows the old state until the gate moves again. The check needs the time, from SNTP or Home Assistant.
 
 ```yaml file=remember-contact.yaml
 ```

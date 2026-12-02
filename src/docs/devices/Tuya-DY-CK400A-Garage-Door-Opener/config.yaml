@@ -30,8 +30,10 @@ binary_sensor:
 
 button:
   # One press of the gate's button: the MCU presses it on every write of datapoint 1, whatever the value. The
-  # frame (datapoint 1, bool, on) goes out once, straight to the UART, because the tuya component retries a write
-  # the MCU doesn't answer, and every retry is another press.
+  # frame (datapoint 1, bool, on) goes straight to the UART, once. The tuya component skips a write equal to the
+  # MCU's last report, and until the MCU's first report after boot it sends a write up to 5 times.
+  # TODO: switch to the tuya component's forced write once https://github.com/esphome/esphome/pull/22520 is
+  # merged and released, if it sends a write once
   - platform: uart
     id: press
     name: Press

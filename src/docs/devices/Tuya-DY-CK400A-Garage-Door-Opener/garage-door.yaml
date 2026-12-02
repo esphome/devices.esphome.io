@@ -6,6 +6,8 @@ cover:
     name: Garage door
     device_class: garage
     assumed_state: true
+    # The contact is the only source of the state: a saved one may be stale
+    restore_mode: NO_RESTORE
     lambda: |-
       if (!id(contact).has_state())
         return {};
