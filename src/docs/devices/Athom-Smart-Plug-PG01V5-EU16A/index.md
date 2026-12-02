@@ -6,6 +6,7 @@ standard: eu
 board: esp32
 project-url: https://github.com/athom-tech/esp32-configs/blob/main/athom-smart-plug-v5.yaml
 difficulty: 1
+made-for-esphome: true
 ---
 
 ![Front and rear views of the Athom Smart Plug EU V5](athom-smart-plug-eu-v5.jpg "Athom Smart Plug EU V5")
