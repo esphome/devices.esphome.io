@@ -80,7 +80,7 @@ main I2C bus).
 
 The touch controller interrupt line is also on the expander, so the touchscreen is polled instead.
 
-## Basic configuration
+## Configuration
 
 This is the hardware definition: the display, backlight, panel power and touch. Add your own `wifi`, `api` and `ota`
 sections and any extras on top of it.
@@ -103,33 +103,6 @@ Things to be aware of in this configuration:
 - There is no reset pin for the display, the panel is reset in software.
 - The display is on the `spi3` host so that it does not depend on the order of the `spi:` entries if you also use the
   Himax or microSD bus.
-
-## Voice assistant configuration
-
-This configuration adds the audio hardware and a local wake word, and connects the device to the Home Assistant voice
-assistant pipeline:
-
-- ES8311 DAC and ES7243E ADC on a full duplex I2S bus.
-- A mixing speaker with separate announcement and media streams, and a media player.
-- `micro_wake_word` with the "Okay Nabu" model, and `voice_assistant`.
-- A mute switch.
-- The rotary wheel turns the volume up and down, and a long press (over 700 ms) starts or stops the assistant without
-  the wake word.
-
-```yaml file=voice-assistant.yaml
-```
-
-Things to be aware of in this configuration:
-
-- The ES7243E ADC is at address `0x14`, not the default `0x10`.
-- The microphone is wired to the right I2S channel.
-- The speaker amplifier is powered from the expander (pin 12) and has to be switched on.
-- Wake word detection is faster with the sdkconfig options in the example, which run code and read-only data from
-  PSRAM.
-- The configuration is a starting point. It does not draw anything on the display, play sounds or show timers.
-
-Add your own `wifi` credentials and `api` encryption key before flashing, then adopt the device in Home Assistant and
-choose a voice assistant for it in the device settings.
 
 ## First flash
 
@@ -174,5 +147,8 @@ The factory partition table has `nvsfactory` at `0x9000` (device keys), `nvs` at
   microSD card does not answer on it. The battery ADC pin needs `ignore_strapping_warning: true`.
 - **Battery voltage:** enable the divider (expander pin 15) only while measuring, then read `GPIO3` with a 2.5 dB
   attenuation and multiply by 4.1 (62k and 20k divider).
+- **Audio:** the ES8311 DAC and ES7243E ADC are on the main I2C bus. The ADC answers on address `0x14`, not the
+  default `0x10`, the microphone is wired to the right I2S channel, and the speaker amplifier is powered from the
+  expander (pin 12), which must be switched on.
 - **Himax AI chip:** the camera and AI chip have their own SPI bus and are not covered by the configurations on this
   page. They need an external component that is not yet part of ESPHome.
