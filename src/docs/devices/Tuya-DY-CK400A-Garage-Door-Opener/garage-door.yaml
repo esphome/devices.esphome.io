@@ -1,0 +1,27 @@
+cover:
+  # The board behind the button starts, stops or reverses the motor on each press, so open and close press only
+  # when the contact doesn't already show the gate there. Before the first contact report after boot, both press.
+  - platform: template
+    id: garage_door
+    name: Garage door
+    device_class: garage
+    assumed_state: true
+    lambda: |-
+      if (!id(contact).has_state())
+        return {};
+      return id(contact).state ? COVER_OPEN : COVER_CLOSED;
+    open_action:
+      - if:
+          condition:
+            lambda: "return !id(contact).has_state() || !id(contact).state;"
+          then:
+            - button.press: press
+    close_action:
+      - if:
+          condition:
+            lambda: "return !id(contact).has_state() || id(contact).state;"
+          then:
+            - button.press: press
+    # One press, like the gate's remote
+    toggle_action:
+      - button.press: press

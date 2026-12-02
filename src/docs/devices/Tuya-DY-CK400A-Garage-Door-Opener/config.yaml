@@ -1,0 +1,39 @@
+esphome:
+  name: tuya-dy-ck400a
+
+# TYWE1S module: ESP8266EX with 2MB flash
+esp8266:
+  board: esp_wroom_02
+
+# The Tuya MCU uses the hardware UART, so no logging over serial
+logger:
+  baud_rate: 0
+
+wifi:
+  ap:
+
+uart:
+  id: tuya_uart
+  rx_pin: GPIO13
+  tx_pin: GPIO15
+  baud_rate: 9600
+
+tuya:
+
+binary_sensor:
+  # On while the gate is open. The MCU reports it only when it changes.
+  - platform: tuya
+    id: contact
+    name: Contact
+    device_class: garage_door
+    sensor_datapoint: 101
+
+button:
+  # One press of the gate's button: the MCU presses it on every write of datapoint 1, whatever the value. The
+  # frame (datapoint 1, bool, on) goes out once, straight to the UART, because the tuya component retries a write
+  # the MCU doesn't answer, and every retry is another press.
+  - platform: uart
+    id: press
+    name: Press
+    uart_id: tuya_uart
+    data: [0x55, 0xAA, 0x00, 0x06, 0x00, 0x05, 0x01, 0x01, 0x00, 0x01, 0x01, 0x0E]

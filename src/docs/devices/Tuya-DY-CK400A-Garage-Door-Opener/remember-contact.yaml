@@ -1,0 +1,51 @@
+# Keeps the last contact report in RTC memory, so after a reboot of the ESP alone (an update, a crash, a restart)
+# the contact comes back at the first time sync instead of staying unknown until the gate moves. The MCU keeps
+# running through such a reboot, so the report is still valid. A power cut clears RTC memory, and the state is
+# unknown then. The time is kept too: after a longer gap (safe mode, a crash loop) the gate may have moved
+# unseen, so the report is dropped.
+esp8266:
+  # The default: globals with restore_value live in RTC memory, not flash
+  restore_from_flash: false
+
+globals:
+  # 1 open, 0 closed, -1 none
+  - id: last_contact
+    type: int8_t
+    restore_value: true
+    initial_value: "-1"
+  # When the ESP was last running (SNTP time)
+  - id: last_seen
+    type: uint32_t
+    restore_value: true
+    initial_value: "0"
+  - id: gap_checked
+    type: bool
+    initial_value: "false"
+
+binary_sensor:
+  - id: !extend contact
+    # The first report after boot counts too
+    trigger_on_initial_state: true
+    on_state:
+      - lambda: "id(last_contact) = x;"
+
+time:
+  - platform: sntp
+    id: sntp_time
+    on_time_sync:
+      - lambda: |-
+          if (id(gap_checked))
+            return;
+          id(gap_checked) = true;
+          if (id(sntp_time).now().timestamp - id(last_seen) > 120)
+            id(last_contact) = -1;
+          else if (!id(contact).has_state() && id(last_contact) >= 0)
+            id(contact).publish_state(id(last_contact) == 1);
+
+interval:
+  - interval: 10s
+    then:
+      - lambda: |-
+          auto now = id(sntp_time).now();
+          if (id(gap_checked) && now.is_valid())
+            id(last_seen) = now.timestamp;
