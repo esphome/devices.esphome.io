@@ -58,9 +58,10 @@ version 1.0.0), which has three datapoints:
 
 ## Garage door cover
 
-The cover presses only when the contact doesn't already show the gate where it was asked to go. It knows open and
-closed, not the position in between, so to stop a moving gate, use the Press button. Until the first contact
-report after boot, the cover shows open and both Open and Close press.
+The cover presses only when the contact shows the gate on the other side. It knows open and closed, not the position
+in between, so to stop a moving gate, use the Press button. The contact shows open until the gate is shut, so a
+second Close while it closes presses again and stops it. Until the first contact report after boot, the cover shows
+open and Open and Close do nothing: use Press.
 
 ```yaml file=garage-door.yaml
 ```
