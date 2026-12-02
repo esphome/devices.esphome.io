@@ -1,0 +1,183 @@
+# Adapted from https://devices.esphome.io/devices/shelly-plus-plug-s/
+# Thanks to user pdw https://community.home-assistant.io/t/shelly-plus-plug-uk-teardown-and-pin-outs/648541
+
+# Install Tasmota first: https://github.com/tasmota/mgos32-to-tasmota32
+# Use Shelly Plus Plug S config for Tasmota
+# Follow steps to migrate from tasmota: https://esphome.io/guides/migrate_sonoff_tasmota/
+# Don't forget to perform partition table migration.
+
+substitutions:
+  device_name: shelly-plus-plug-uk
+  friendly_name: Shelly Plus Plug UK
+  max_power: "1500"
+  max_temp: "65.0"
+  # Higher value gives lower watt readout.
+  current_res: "0.001"
+  # Lower value gives lower voltage readout.
+  voltage_div: "1830"
+
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  variant: esp32
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_FREERTOS_UNICORE: y
+
+logger:
+
+wifi:
+  ap:
+
+time:
+  - platform: sntp
+    id: device_time
+
+globals:
+  - id: rgb_ready
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: total_energy
+    type: float
+    restore_value: true
+    initial_value: '0.0'
+
+binary_sensor:
+  - platform: gpio
+    name: "Internal Switch"
+    id: push_button
+    internal: true
+    pin:
+      number: GPIO4
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    on_click:
+      - switch.toggle: relay
+    filters:
+      - delayed_on_off: 5ms
+
+switch:
+  - platform: gpio
+    pin: GPIO32
+    id: relay
+    name: Relay
+    restore_mode: RESTORE_DEFAULT_OFF
+
+sensor:
+  - platform: ntc
+    sensor: temp_resistance_reading
+    name: "Temperature"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    icon: "mdi:thermometer"
+    entity_category: 'diagnostic'
+    calibration:
+      b_constant: 3350
+      reference_resistance: 10kOhm
+      reference_temperature: 298.15K
+    on_value:
+      then:
+        - if:
+          condition:
+            lambda: 'return x > ${max_temp} && id(relay).state;'
+          then:
+            - switch.turn_off: relay
+            - homeassistant.action:
+                action: persistent_notification.create
+                data:
+                  title: Message from ${device_name}
+                data_template:
+                  message: Switch turned off because temperature exceeded ${max_temp} °C
+  - platform: resistance
+    id: temp_resistance_reading
+    sensor: temp_analog_reading
+    configuration: DOWNSTREAM
+    resistor: 10kOhm
+  - platform: adc
+    id: temp_analog_reading
+    pin: GPIO34
+    attenuation: 12db
+    update_interval: 10s
+
+  - platform: hlw8012
+    model: BL0937
+    sel_pin:
+      number: GPIO27
+      inverted: true
+    cf_pin: GPIO33
+    cf1_pin: GPIO25
+    current_resistor: ${current_res}
+    voltage_divider: ${voltage_div}
+    change_mode_every: 1
+    update_interval: 5s
+    current:
+      id: current
+      unit_of_measurement: A
+      accuracy_decimals: 3
+      internal: true
+      name: "Current"
+    voltage:
+      id: voltage
+      unit_of_measurement: V
+      accuracy_decimals: 1
+      internal: false
+      name: "Voltage"
+    power:
+      name: "Power"
+      unit_of_measurement: W
+      id: power
+      icon: mdi:flash-outline
+      force_update: true
+      on_value_range:
+        - above: ${max_power}
+          then:
+            - switch.turn_off: relay
+            - homeassistant.action:
+                action: persistent_notification.create
+                data:
+                  title: Message from ${device_name}
+                data_template:
+                  message: Switch turned off because power exceeded ${max_power}W
+
+  - platform: total_daily_energy
+    name: "Energy"
+    power_id: power
+    state_class: total_increasing
+    unit_of_measurement: kWh
+    filters:
+      # Multiplication factor from W to kW is 0.001
+      - multiply: 0.001
+      - lambda: !lambda |-
+          static auto last_state = x;
+          if (x < last_state) { // x was reset
+            id(total_energy) += last_state;
+            ESP_LOGI("main", "Energy channel 1 was reset: %f", id(total_energy));
+          }
+          last_state = x;
+          return id(total_energy) + x;
+
+output:
+  - platform: ledc
+    id: output_ledc_r
+    pin: GPIO12
+  - platform: ledc
+    id: output_ledc_g
+    pin: GPIO26
+  - platform: ledc
+    id: output_ledc_b
+    pin: GPIO14
+
+light:
+  - platform: rgb
+    name: Ring Light
+    id: ring
+    blue: output_ledc_b
+    green: output_ledc_g
+    red: output_ledc_r
