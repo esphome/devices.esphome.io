@@ -32,7 +32,7 @@
     "@astrojs/starlight": "^0.43.2",
     "astro": "^7.4.13",
     "gray-matter": "^4.0.3",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@esphome/netlify-plugin-cloudflare-cache-purge": "github:esphome/netlify-plugin-cloudflare-cache-purge#v1.0.1",
