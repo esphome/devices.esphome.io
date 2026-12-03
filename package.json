@@ -27,16 +27,16 @@
     "lint-frontmatter": "tsx scripts/lint-frontmatter.ts"
   },
   "dependencies": {
-    "@astrojs/markdown-remark": "^7.3.9",
-    "@astrojs/sitemap": "^3.7.5",
-    "@astrojs/starlight": "^0.43.1",
-    "astro": "^7.4.12",
+    "@astrojs/markdown-remark": "^7.3.10",
+    "@astrojs/sitemap": "^3.7.6",
+    "@astrojs/starlight": "^0.43.2",
+    "astro": "^7.4.13",
     "gray-matter": "^4.0.3",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@esphome/netlify-plugin-cloudflare-cache-purge": "github:esphome/netlify-plugin-cloudflare-cache-purge#v1.0.1",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "js-yaml": "^5.5.0",
     "tsx": "^4.23.15",
     "vfile": "^6.0.3"
