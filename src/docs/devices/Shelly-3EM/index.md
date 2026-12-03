@@ -47,50 +47,50 @@ instructions below.
    `http://<device-ip>/calib.dat`. The file will look similar
    to this:
 
-```json
-{
-  "state": 0,
-  "rms": {
-    "current_a": 3149413,
-    "current_b": 3155641,
-    "current_c": 3177848,
-    "current_n": -1377304018,
-    "current_s": 1804948,
-    "voltage_a": -746938,
-    "voltage_b": -735960,
-    "voltage_c": -753583
-  },
-  "angles": {
-    "angle0": 168,
-    "angle1": 184,
-    "angle2": 176
-  },
-  "powers": {
-    "totactive": {
-      "a": -1346104,
-      "b": -1347476,
-      "c": -1352863
-    },
-    "apparent": {
-      "a": 220798,
-      "b": 220791,
-      "c": 220791
-    }
-  },
-  "energies": {
-    "totactive": {
-      "a": 8986,
-      "b": 8985,
-      "c": 8985
-    },
-    "apparent": {
-      "a": 41655,
-      "b": 41660,
-      "c": 41676
-    }
-  }
-}
-```
+   ```json
+   {
+     "state": 0,
+     "rms": {
+       "current_a": 3149413,
+       "current_b": 3155641,
+       "current_c": 3177848,
+       "current_n": -1377304018,
+       "current_s": 1804948,
+       "voltage_a": -746938,
+       "voltage_b": -735960,
+       "voltage_c": -753583
+     },
+     "angles": {
+       "angle0": 168,
+       "angle1": 184,
+       "angle2": 176
+     },
+     "powers": {
+       "totactive": {
+         "a": -1346104,
+         "b": -1347476,
+         "c": -1352863
+       },
+       "apparent": {
+         "a": 220798,
+         "b": 220791,
+         "c": 220791
+       }
+     },
+     "energies": {
+       "totactive": {
+         "a": 8986,
+         "b": 8985,
+         "c": 8985
+       },
+       "apparent": {
+         "a": 41655,
+         "b": 41660,
+         "c": 41676
+       }
+     }
+   }
+   ```
 
 1. The `current_X` values from the `rms` section will go into the
    `calibration -> current_gain` entries in your configuration. Use the

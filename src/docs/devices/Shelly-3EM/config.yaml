@@ -7,6 +7,11 @@ esp8266:
 # Enable logging
 logger:
 
+# Time source, required by `total_daily_energy` to know when the day resets
+time:
+  - platform: sntp
+    id: sntp_time
+
 # Wi-Fi Setup
 wifi:
   power_save_mode: LIGHT
