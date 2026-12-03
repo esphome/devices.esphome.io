@@ -35,7 +35,7 @@ accumulated energy for each outlet.
 
 ## Configuration
 
-The configuration below requires ESPHome 2026.10.0 or newer. It supports ESPHome OTA and exposes Athom's
+The configuration below requires ESPHome 2026.11.0 or newer. It supports ESPHome OTA and exposes Athom's
 managed firmware updates in Home Assistant.
 
 ```yaml url=https://github.com/athom-tech/esp32-configs/blob/main/athom-dual-smart-plug-v3.yaml
