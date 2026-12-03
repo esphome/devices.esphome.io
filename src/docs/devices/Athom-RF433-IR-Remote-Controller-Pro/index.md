@@ -36,7 +36,7 @@ protocol. Rolling-code or encrypted remotes may be unsupported. See the
 
 ## Configuration
 
-Building the Pro configuration requires ESPHome 2026.10.0 or later.
+Building the Pro configuration requires ESPHome 2026.11.0 or later.
 
 ```yaml url=https://github.com/athom-tech/esp32-configs/blob/main/athom-rf-ir-remote-pro.yaml
 ```
