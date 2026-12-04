@@ -16,7 +16,7 @@ This documentation focuses on the Sonoff RF Bridge R2 V2.2
 hardware revision.
 
 For earlier hardware revisions, refer to the
-[original documentation](original/index.md).
+[original documentation](/devices/sonoff-rf-bridge/original/).
 
 ## Acknowledgements
 
