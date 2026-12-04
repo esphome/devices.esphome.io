@@ -152,7 +152,7 @@ script:
                   - output.turn_off: rf_led
 
   - id: dooya_transmit
-    mode: queued
+    mode: restart
     parameters:
       remote_id: int
       channel: int
