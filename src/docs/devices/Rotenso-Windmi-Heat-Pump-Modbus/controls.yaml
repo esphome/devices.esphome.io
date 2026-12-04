@@ -23,8 +23,11 @@
     return (float) ((v >> 8) * 100 + (v & 0xFF));
   write_lambda: |-
     int v = (int) x;
-    payload.push_back((uint16_t) ((v / 100) * 256 + (v % 100)));
-    return x;
+    if (v % 100 > 59) {  // HHMM: minutes 00-59 only (hours are capped at 23 by max_value)
+      ESP_LOGW("windmi", "%04d is not a time of day; not written", v);
+      return {};  // no value: modbus_controller writes nothing
+    }
+    return (float) ((v / 100) * 256 + (v % 100));
 .sel: &sel      # writable choice
   platform: modbus_controller
   modbus_controller_id: windmi

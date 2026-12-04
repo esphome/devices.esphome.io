@@ -18,7 +18,9 @@ esp32:
     type: esp-idf
 
 logger:
-  level: INFO
+  # DEBUG (the ESPHome default) keeps the boot-time configuration dump, where one_wire lists
+  # the address of every DS18B20 it finds; INFO compiles that listing out
+  level: DEBUG
 
 wifi:
   ap:

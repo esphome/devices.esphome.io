@@ -61,7 +61,9 @@ powered from 5 V (VIN); everything else runs on 3.3 V.
 ## Configuration
 
 `config.yaml` holds the hardware and the read-only heat pump registers. After the first boot, read the two
-DS18B20 addresses from the log and put them in the `tank_addr` and `return_addr` substitutions.
+DS18B20 addresses from the log (the `one_wire` component lists every device it finds under `Found devices:`
+in the boot-time configuration dump, kept by the `DEBUG` log level) and put them in the `tank_addr` and
+`return_addr` substitutions.
 
 ```yaml file=config.yaml
 ```
