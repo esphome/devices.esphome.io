@@ -1,0 +1,29 @@
+# Supplement to config.yaml.
+binary_sensor:
+  # use this for dual state sensors (open/closed trigger)
+  - platform: remote_receiver
+    name: "Sensor 2 Open"
+    internal: yes
+    rc_switch_raw:
+      code: '001111111110111100101110'
+      protocol: 1
+    on_press:
+      - binary_sensor.template.publish:
+          id: Sensor2
+          state: ON
+
+  - platform: remote_receiver
+    name: "Sensor 2 Closed"
+    internal: yes
+    rc_switch_raw:
+      code: '001111111110111100100111'
+      protocol: 1
+    on_press:
+      - binary_sensor.template.publish:
+          id: Sensor2
+          state: OFF
+
+  - platform: template
+    name: "Sensor2 State"
+    device_class: window
+    id: Sensor2
