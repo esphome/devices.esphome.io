@@ -12,7 +12,8 @@
 // finishing later or a failed CI job being re-run. The PR comes from the
 // triggering run's head commit (workflow-run-pr.cjs), and everything else is
 // re-derived from the check runs, so the review verdict needs no plumbing: a
-// failed review is simply a failed check.
+// failed review is simply a failed check. Merge conflicts come from the PR's
+// own `mergeable` flag.
 //
 // Exported as a function so it can be linted (`node --check`) and unit-tested
 // with a mocked GitHub client.
@@ -21,8 +22,6 @@ const { removeLabelIfPresent } = require("./labels.cjs");
 
 const MFE_LABEL = "made-for-esphome";
 const PENDING_LABEL = "made-for-esphome-pending";
-// Published on the PR head by merge-conflicts.cjs.
-const CONFLICT_CHECK = "Merge conflicts";
 
 // Conclusions that don't stand in the way of a human review: `skipped` covers
 // jobs excluded by a path/event filter and `neutral` is an explicit
@@ -105,17 +104,18 @@ async function promote({ github, core, owner, repo, prNumber, headSha, onMarkedR
   // Only GitHub Actions check runs count. Runs from `workflow_run` and
   // `pull_request_target` workflows (including this one) attach their check
   // runs to the default/base branch commit rather than the PR head, so what is
-  // left here is the CI and Made for ESPHome Review jobs plus the "Merge
-  // conflicts" check run that merge-conflicts.cjs publishes on the head.
+  // left here is the CI and Made for ESPHome Review jobs.
   const relevant = checks.filter((check) => check.app && check.app.slug === "github-actions");
   const running = relevant.filter((check) => check.status !== "completed");
   const failed = relevant.filter(
     (check) => check.status === "completed" && !PASSING_CONCLUSIONS.has(check.conclusion)
   );
-  // No checks at all (e.g. the runs have since expired) is not a pass, and
-  // neither is the conflict check alone: CI and the review haven't registered.
-  const validated = relevant.some((check) => check.name !== CONFLICT_CHECK);
-  const green = validated && running.length === 0 && failed.length === 0;
+  // No checks at all (e.g. the runs have since expired) is not a pass.
+  const validated = relevant.length > 0;
+  // `mergeable` is null while GitHub is still computing it. Only a known
+  // conflict holds the PR back; a later CI or review run checks again.
+  const conflicting = pr.mergeable === false;
+  const green = validated && !conflicting && running.length === 0 && failed.length === 0;
   const hasPending = labels.includes(PENDING_LABEL);
 
   if (!green) {
@@ -123,6 +123,9 @@ async function promote({ github, core, owner, repo, prNumber, headSha, onMarkedR
     // needed here is to take back the "ready for a reviewer" signal. The draft
     // state is left as it is so a PR a human is already reviewing doesn't get
     // pulled out from under them.
+    const state =
+      `${running.length} check(s) running, ${failed.length} failing` +
+      (conflicting ? ", merge conflicts" : "");
     if (hasPending) {
       await removeLabelIfPresent(github, {
         owner,
@@ -130,13 +133,10 @@ async function promote({ github, core, owner, repo, prNumber, headSha, onMarkedR
         issue_number: prNumber,
         name: PENDING_LABEL,
       });
-      core.info(
-        `${running.length} check(s) running, ${failed.length} failing, removed ` +
-          `\`${PENDING_LABEL}\` from PR #${prNumber}.`
-      );
+      core.info(`${state}, removed \`${PENDING_LABEL}\` from PR #${prNumber}.`);
       return;
     }
-    core.info(`${running.length} check(s) running, ${failed.length} failing on PR #${prNumber}.`);
+    core.info(`${state} on PR #${prNumber}.`);
     return;
   }
 
@@ -177,5 +177,3 @@ async function promote({ github, core, owner, repo, prNumber, headSha, onMarkedR
   }
   core.info(`\`${PENDING_LABEL}\` already set on PR #${prNumber}.`);
 }
-
-module.exports.promote = promote;
