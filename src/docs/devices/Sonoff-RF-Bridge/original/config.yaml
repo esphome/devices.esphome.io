@@ -15,12 +15,13 @@ ota:
 
 # Device Specific Config
 binary_sensor:
-- platform: status
-  name: "RF Bridge Status"
+  - platform: status
+    name: "RF Bridge Status"
 
-# use esphome log viewer to get binary transmission for sensor state.  Below are examples when using either single state or dual state sensors.
+  # use esphome log viewer to get binary transmission for sensor state.  
+  # Below are examples when using either single state or dual state sensors.
 
-# use this for single state sensors (single trigger)
+  # use this for single state sensors (single trigger)
   - platform: remote_receiver
     name: "Sensor1"
     rc_switch_raw:
