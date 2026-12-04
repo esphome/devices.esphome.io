@@ -18,5 +18,5 @@ difficulty: 3
 
 ## Basic Configuration
 
-```yaml file=legacy.yaml
+```yaml file=config.yaml
 ```
