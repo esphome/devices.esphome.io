@@ -1,4 +1,6 @@
-# Supplement to config.yaml and rf-led.yaml.
+# Supplement to config.yaml.
+# Requires the optional RF LED hardware modification.
+# Includes its own RF LED configuration.
 # Replace these example values with those captured from your own remote.
 substitutions:
   dooya_remote_id: '0x12345678'
@@ -84,13 +86,14 @@ remote_receiver:
           }
           call.perform();
           id(cover_passive_control) = false;
-
-# Override the per-frame LED callbacks in rf-led.yaml.
-# The script below manages the LED for the entire transmission.
-remote_transmitter:
-  on_transmit: !remove
-  on_complete: !remove
-
+  
+output:
+  - platform: gpio
+    id: rf_led
+    pin:
+      number: GPIO2
+      inverted: true
+      
 cover:
   - platform: time_based
     id: dooya_cover_entity
