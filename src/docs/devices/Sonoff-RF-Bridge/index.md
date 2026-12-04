@@ -472,4 +472,5 @@ the workaround.
 
 ## References
 
-- [RFLink32 for Sonoff RF Bridge](https://github.com/schmurtzm/RFLink32-For-Sonoff-RF-Bridge) (direct modification reference; credits mateine for R2 V2.2 solder points)
+- [RFLink32 for Sonoff RF Bridge](https://github.com/schmurtzm/RFLink32-For-Sonoff-RF-Bridge)
+  (direct modification reference; credits mateine for R2 V2.2 solder points)
