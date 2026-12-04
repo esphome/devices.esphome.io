@@ -10,7 +10,8 @@ name: Dependabot auto-merge
 # trigger `push` workflows; the release drafter catches up on the next push.
 # Dependabot runs on `pull_request` get a read-only token unless `permissions:` raises it.
 # The workflow comes from the PR merge commit, so it runs no action a bump
-# could propose; the classifier is fetched from the default branch instead.
+# could propose; the classifier is fetched from the default branch instead,
+# and reads the update-type Dependabot writes into its verified head commit.
 
 on: pull_request
 
@@ -24,25 +25,25 @@ jobs:
       github.event.pull_request.user.login == 'dependabot[bot]'
       && github.repository == github.event.pull_request.head.repo.full_name
       && github.actor == 'dependabot[bot]'
+      && github.triggering_actor == 'dependabot[bot]'
     permissions:
-      contents: read  # fetch the classifier script from the default branch
-      pull-requests: read  # read the PR diff
+      contents: read  # fetch the classifier script and the head commit
     outputs:
       update-type: ${{ steps.classify.outputs.update-type }}
     steps:
-      - name: Classify the version bump from the PR diff
+      - name: Classify the update from Dependabot's commit metadata
         id: classify
         run: |
           gh api -H "Accept: application/vnd.github.raw" \
             "repos/$GITHUB_REPOSITORY/contents/.github/scripts/dependabot-update-type.cjs?ref=$DEFAULT_BRANCH" \
             > "$RUNNER_TEMP/dependabot-update-type.cjs"
-          gh pr diff "$PR_URL" > "$RUNNER_TEMP/pr.diff"
-          update_type=$(node "$RUNNER_TEMP/dependabot-update-type.cjs" < "$RUNNER_TEMP/pr.diff")
+          gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" > "$RUNNER_TEMP/commit.json"
+          update_type=$(node "$RUNNER_TEMP/dependabot-update-type.cjs" < "$RUNNER_TEMP/commit.json")
           echo "Update type: $update_type"
           echo "update-type=$update_type" >> "$GITHUB_OUTPUT"
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   auto-merge:
@@ -57,7 +58,9 @@ jobs:
       pull-requests: write  # enabling auto-merge edits the pull request
     steps:
       - name: Enable auto-merge for Dependabot PRs
-        run: gh pr merge --auto --squash "$PR_URL"
+        # Refuses if the head moved since it was classified.
+        run: gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -4,8 +4,9 @@
  * workflow:
  *   .github/scripts/dependabot-update-type.cjs
  *
- * Covers the `updateType` function on realistic unified diffs and the CLI
- * path (diff on stdin, result on stdout). No network. Run with `npm test`.
+ * Covers the `updateType` function on commit JSON shaped like the GitHub
+ * commits API and the CLI path (commit JSON on stdin, result on stdout). No
+ * network. Run with `npm test`.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -20,201 +21,134 @@ const scriptPath = path.resolve(
   "../.github/scripts/dependabot-update-type.cjs",
 );
 const { updateType, UNKNOWN } = require(scriptPath) as {
-  updateType: (diff: string) => string;
+  updateType: (commitJson: string) => string;
   UNKNOWN: string;
 };
 
-// A one-line change inside a hunk.
-const change = (removed: string, added: string): string => `@@ -1 +1 @@\n-${removed}\n+${added}\n`;
+// One `updated-dependencies` entry.
+const dep = (name: string, type?: string): string =>
+  `- dependency-name: ${name}\n  dependency-version: 1.2.3\n  dependency-type: direct:production\n` +
+  (type === undefined ? "" : `  update-type: ${type}\n`);
+
+// A Dependabot commit message with a metadata block around `entries`.
+const message = (entries: string, body = "Bump things\n\nBumps stuff.\n"): string =>
+  `${body}\n---\nupdated-dependencies:\n${entries}...\n\nSigned-off-by: dependabot[bot] <support@github.com>\n`;
+
+// The commits API response for a commit with the given message.
+const commit = (
+  msg: unknown,
+  { login = "dependabot[bot]", verified = true }: { login?: string; verified?: boolean } = {},
+): string => JSON.stringify({ author: { login }, commit: { message: msg, verification: { verified } } });
+
+const ASTRO = `Bump astro from 7.4.12 to 7.4.13
+
+Bumps [astro](https://github.com/withastro/astro/tree/HEAD/packages/astro) from 7.4.12 to 7.4.13.
+- [Release notes](https://github.com/withastro/astro/releases)
+- [Changelog](https://github.com/withastro/astro/blob/main/packages/astro/CHANGELOG.md)
+- [Commits](https://github.com/withastro/astro/commits/astro@7.4.13/packages/astro)
+
+---
+updated-dependencies:
+- dependency-name: astro
+  dependency-version: 7.4.13
+  dependency-type: direct:production
+  update-type: version-update:semver-patch
+...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+`;
 
 test("UNKNOWN is exported as 'unknown'", () => {
   assert.equal(UNKNOWN, "unknown");
 });
 
-test("pin jumps are classified by the first differing component", () => {
-  const cases: [string, string, string][] = [
-    ["ruff==0.17.4", "ruff==0.17.5", "patch"],
-    ["ruff==0.17.4", "ruff==0.18.0", "minor"],
-    ["ruff==1.9.0", "ruff==2.0.0", "major"],
-    ["ruff==1.2", "ruff==1.2.1", "patch"],
-    ["esphome==2026.11.0", "esphome==2026.11.1", "patch"],
-  ];
-  for (const [removed, added, expected] of cases) {
-    assert.equal(updateType(change(removed, added)), expected, `${removed} -> ${added}`);
-  }
+test("the real astro commit is a patch", () => {
+  assert.equal(updateType(commit(ASTRO)), "patch");
 });
 
-test("a four-part version jump past the third component is a patch", () => {
-  assert.equal(updateType(change("x==1.2.3.4", "x==1.2.3.5")), "patch");
+test("a minor bump is minor", () => {
+  assert.equal(updateType(commit(message(dep("a", "version-update:semver-minor")))), "minor");
 });
 
-test("a github-actions bump of lock and workflow lines is a patch", () => {
-  const diff = [
-    "diff --git a/.github/workflows/actions.lock b/.github/workflows/actions.lock",
-    "index 1111111..2222222 100644",
-    "--- a/.github/workflows/actions.lock",
-    "+++ b/.github/workflows/actions.lock",
-    "@@ -4,5 +4,5 @@",
-    "     '.github/workflows/ci.yml':",
-    "-        - 'actions/checkout@v7.0.1'",
-    "+        - 'actions/checkout@v7.0.2'",
-    "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml",
-    "index 3333333..4444444 100644",
-    "--- a/.github/workflows/ci.yml",
-    "+++ b/.github/workflows/ci.yml",
-    "@@ -10,3 +10,3 @@",
-    "       - name: Check out",
-    "-        uses: actions/checkout@v7.0.1",
-    "+        uses: actions/checkout@v7.0.2",
-    "",
-  ].join("\n");
-  assert.equal(updateType(diff), "patch");
+test("a major bump is major", () => {
+  assert.equal(updateType(commit(message(dep("a", "version-update:semver-major")))), "major");
 });
 
-test("a codspeedhq/action bump with commit lines is a minor", () => {
-  const diff = [
-    "diff --git a/.github/workflows/actions.lock b/.github/workflows/actions.lock",
-    "--- a/.github/workflows/actions.lock",
-    "+++ b/.github/workflows/actions.lock",
-    "@@ -20,4 +20,4 @@",
-    "-        - 'codspeedhq/action@v5.6.3'",
-    "-          commit: 'sha1-0123456789abcdef0123456789abcdef01234567'",
-    "+        - 'codspeedhq/action@v5.8.0'",
-    "+          commit: 'sha1-fedcba9876543210fedcba9876543210fedcba98'",
-    "diff --git a/.github/workflows/bench.yml b/.github/workflows/bench.yml",
-    "--- a/.github/workflows/bench.yml",
-    "+++ b/.github/workflows/bench.yml",
-    "@@ -8,1 +8,1 @@",
-    "-        uses: codspeedhq/action@v5.6.3",
-    "+        uses: codspeedhq/action@v5.8.0",
-    "",
-  ].join("\n");
-  assert.equal(updateType(diff), "minor");
+test("a grouped update takes the largest level", () => {
+  const entries = dep("a", "version-update:semver-patch") + dep("b", "version-update:semver-major");
+  assert.equal(updateType(commit(message(entries))), "major");
 });
 
-test("an npm bump of package.json and package-lock.json is a patch", () => {
-  const diff = [
-    "diff --git a/package.json b/package.json",
-    "--- a/package.json",
-    "+++ b/package.json",
-    "@@ -20,1 +20,1 @@",
-    '-    "astro": "^7.4.12",',
-    '+    "astro": "^7.4.13",',
-    "diff --git a/package-lock.json b/package-lock.json",
-    "--- a/package-lock.json",
-    "+++ b/package-lock.json",
-    "@@ -30,5 +30,5 @@",
-    '     "node_modules/astro": {',
-    '-      "version": "7.4.12",',
-    '-      "resolved": "https://registry.npmjs.org/astro/-/astro-7.4.12.tgz",',
-    '-      "integrity": "sha512-AAAA",',
-    '+      "version": "7.4.13",',
-    '+      "resolved": "https://registry.npmjs.org/astro/-/astro-7.4.13.tgz",',
-    '+      "integrity": "sha512-BBBB",',
-    "",
-  ].join("\n");
-  assert.equal(updateType(diff), "patch");
+test("a commit not authored by dependabot is unknown", () => {
+  const msg = message(dep("a", "version-update:semver-patch"));
+  assert.equal(updateType(commit(msg, { login: "someone" })), UNKNOWN);
 });
 
-test("an npm lockfile bump of js-yaml is a minor", () => {
-  const diff = [
-    "diff --git a/package-lock.json b/package-lock.json",
-    "--- a/package-lock.json",
-    "+++ b/package-lock.json",
-    "@@ -1,5 +1,5 @@",
-    '-      "version": "4.2.0",',
-    '-      "resolved": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.2.0.tgz",',
-    '-      "integrity": "sha512-AAAA",',
-    '+      "version": "4.3.2",',
-    '+      "resolved": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.2.tgz",',
-    '+      "integrity": "sha512-BBBB",',
-    "",
-  ].join("\n");
-  assert.equal(updateType(diff), "minor");
+test("an unverified commit is unknown", () => {
+  const msg = message(dep("a", "version-update:semver-patch"));
+  assert.equal(updateType(commit(msg, { verified: false })), UNKNOWN);
 });
 
-test("the largest jump across file diffs wins", () => {
-  const diff = [
-    "diff --git a/a.txt b/a.txt",
-    "@@ -1 +1 @@",
-    "-x==1.0.0",
-    "+x==1.0.1",
-    "diff --git a/b.txt b/b.txt",
-    "@@ -1 +1 @@",
-    "-y==1.9.0",
-    "+y==2.0.0",
-    "diff --git a/c.txt b/c.txt",
-    "@@ -1 +1 @@",
-    "-z==1.0.0",
-    "+z==1.1.0",
-    "",
-  ].join("\n");
-  assert.equal(updateType(diff), "major");
+test("invalid JSON is unknown", () => {
+  assert.equal(updateType("not json"), UNKNOWN);
+  assert.equal(updateType(""), UNKNOWN);
 });
 
-test("diff header lines are ignored", () => {
-  const diff = [
-    "diff --git a/v1.0.0 b/v2.0.0",
-    "--- a/v1.0.0",
-    "+++ b/v2.0.0",
-    "@@ -1 +1 @@",
-    "-x==1.0.0",
-    "+x==1.0.1",
-    "",
-  ].join("\n");
-  assert.equal(updateType(diff), "patch");
+test("JSON without commit fields is unknown", () => {
+  assert.equal(updateType("null"), UNKNOWN);
+  assert.equal(updateType("{}"), UNKNOWN);
 });
 
-test("'No newline at end of file' markers are ignored", () => {
-  const diff = [
-    "@@ -1 +1 @@",
-    "-x==1.0.0",
-    "\\ No newline at end of file",
-    "+x==1.0.1",
-    "\\ No newline at end of file",
-  ].join("\n");
-  assert.equal(updateType(diff), "patch");
+test("a message that is not a string is unknown", () => {
+  assert.equal(updateType(commit(42)), UNKNOWN);
 });
 
-test("CRLF line endings, a bare CR and a missing trailing newline are handled", () => {
-  assert.equal(updateType("@@ -1 +1 @@\r\n-x==1.0.0\r\n+x==1.1.0\r\n"), "minor");
-  assert.equal(updateType("@@ -1 +1 @@\r-x==1.0.0\r+x==2.0.0"), "major");
+test("a message without a metadata block is unknown", () => {
+  assert.equal(updateType(commit("Bump a from 1.0.0 to 1.0.1\n")), UNKNOWN);
 });
 
-test("an unpaired change block is unknown", () => {
-  const diff = ["@@ -1,2 +1 @@", "-x==1.0.0", "-y==1.0.0", "+x==1.0.1", ""].join("\n");
-  assert.equal(updateType(diff), "unknown");
+test("a block without the closing ... is unknown", () => {
+  const msg = "Bump\n\n---\nupdated-dependencies:\n" + dep("a", "version-update:semver-patch");
+  assert.equal(updateType(commit(msg)), UNKNOWN);
 });
 
-test("an unpaired block at the very end of the diff is unknown", () => {
-  assert.equal(updateType("@@ -1 +1,2 @@\n-x==1.0.0\n+x==1.0.1\n+y==1.0.0"), "unknown");
+test("a --- not followed by updated-dependencies is unknown", () => {
+  assert.equal(updateType(commit("Bump\n\n---\nsomething else\n...\n")), UNKNOWN);
 });
 
-test("a differing version count is unknown", () => {
-  assert.equal(updateType(change("x==1.0.0", "x==1.0.1 y==2.0.0")), "unknown");
-  assert.equal(updateType(change("x==1.0.0", "x")), "unknown");
+test("an entry without update-type is unknown", () => {
+  const entries = dep("a", "version-update:semver-patch") + dep("b");
+  assert.equal(updateType(commit(message(entries))), UNKNOWN);
 });
 
-test("no version, an unchanged version and an empty diff are unknown", () => {
-  assert.equal(updateType(""), "unknown");
-  assert.equal(updateType(change("sha: abc", "sha: def")), "unknown");
-  assert.equal(updateType(change("x==1.0.0", "x==1.0.0  # pinned")), "unknown");
+test("an unrecognised update-type is unknown", () => {
+  assert.equal(updateType(commit(message(dep("a", "version-update:semver-foo")))), UNKNOWN);
 });
 
-test("a downgrade is still classified by the size of the jump", () => {
-  assert.equal(updateType(change("x==2.0.0", "x==1.0.0")), "major");
-  assert.equal(updateType(change("x==1.2.1", "x==1.2")), "patch");
+test("a block with no entries is unknown", () => {
+  assert.equal(updateType(commit(message(""))), UNKNOWN);
 });
 
-test("the CLI reads the diff from stdin and prints the update type", () => {
-  const run = (input: string) =>
-    spawnSync(process.execPath, [scriptPath], { input, encoding: "utf8" });
+test("an update-type line before any entry is ignored", () => {
+  const entries = "  update-type: version-update:semver-major\n" + dep("a", "version-update:semver-patch");
+  assert.equal(updateType(commit(message(entries))), "patch");
+});
 
-  const minor = run(change("x==0.17.4", "x==0.18.0"));
-  assert.equal(minor.status, 0);
-  assert.equal(minor.stdout, "minor\n");
+test("an earlier --- in the body does not hide the real block", () => {
+  const body = "Bump a\n\nRelease notes\n\n---\n\nMore notes\n";
+  const msg = message(dep("a", "version-update:semver-minor"), body);
+  assert.equal(updateType(commit(msg)), "minor");
+});
 
-  const unknown = run("");
-  assert.equal(unknown.status, 0);
-  assert.equal(unknown.stdout, "unknown\n");
+test("CRLF line endings work", () => {
+  const msg = message(dep("a", "version-update:semver-patch")).replace(/\n/g, "\r\n");
+  assert.equal(updateType(commit(msg)), "patch");
+});
+
+test("CLI reads commit JSON on stdin and prints the result", () => {
+  const run = (input: string) => spawnSync(process.execPath, [scriptPath], { input, encoding: "utf8" });
+  const ok = run(commit(ASTRO));
+  assert.equal(ok.status, 0);
+  assert.equal(ok.stdout, "patch\n");
+  assert.equal(run("").stdout, "unknown\n");
 });
