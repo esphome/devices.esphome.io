@@ -778,6 +778,7 @@ type PullRequest = {
   head?: { sha: string };
   labels?: { name: string }[];
   user?: { type: string };
+  mergeable?: boolean | null;
 };
 
 // Mock for the promote script. `pr` seeds pulls.get, `checks` seeds
@@ -845,9 +846,10 @@ function makePromoteGithub(
 
 function makePr(
   labelNames: string[],
-  extra: { state?: string; draft?: boolean; authorType?: string } = {}
+  extra: { state?: string; draft?: boolean; authorType?: string; mergeable?: boolean | null } = {}
 ): PullRequest {
   return {
+    mergeable: extra.mergeable === undefined ? true : extra.mergeable,
     number: 42,
     state: extra.state ?? "open",
     draft: extra.draft ?? false,
@@ -1024,16 +1026,45 @@ test("promote: no check runs at all is not a pass", async () => {
   assert.equal(calls.filter((c) => c.method === "removeLabel").length, 1);
 });
 
-test("promote: a passing conflict check alone is not a pass", async () => {
+test("promote: merge conflicts remove the pending label from a green PR", async () => {
   withPrNumber("42");
+  const infos: string[] = [];
+  const core = { ...freshCore(), info: (m: string) => infos.push(m) };
   const { github, calls } = makePromoteGithub({
-    pr: makePr([MFE], { draft: true }),
-    checks: [{ ...ga("completed", "success"), name: "Merge conflicts" }],
+    pr: makePr([MFE, PENDING], { mergeable: false }),
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  const removed = calls.filter((c) => c.method === "removeLabel");
+  assert.equal(removed.length, 1);
+  assert.equal((removed[0].args as { name: string }).name, PENDING);
+  assert.ok(infos.some((m) => m.includes("merge conflicts, removed")));
+});
+
+test("promote: merge conflicts keep a green bot draft a draft", async () => {
+  withPrNumber("42");
+  const infos: string[] = [];
+  const core = { ...freshCore(), info: (m: string) => infos.push(m) };
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE], { draft: true, mergeable: false }),
+    checks: [ga("completed", "success")],
     events: draftedBy("Bot"),
   });
-  await promoteScript({ github, context, core: freshCore() });
+  await promoteScript({ github, context, core });
   assert.equal(calls.filter((c) => c.method === "graphql").length, 0);
   assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.ok(infos.some((m) => m.includes("merge conflicts on PR #42")));
+});
+
+test("promote: unknown mergeability does not hold back a green PR", async () => {
+  withPrNumber("42");
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE], { mergeable: null }),
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore() });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
 });
 
 test("promote: non-Actions check runs are ignored", async () => {
