@@ -1,0 +1,11 @@
+remote_receiver:
+  dump: rc_switch
+
+binary_sensor:
+  - platform: remote_receiver
+    name: Example RF Button
+    rc_switch_raw:
+      code: '101010101010101010101010'
+      protocol: 1
+    filters:
+      - delayed_off: 100ms

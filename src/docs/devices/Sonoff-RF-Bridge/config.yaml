@@ -1,0 +1,35 @@
+esphome:
+  name: sonoff-rf-bridge
+  friendly_name: Sonoff RF Bridge
+
+esp8266:
+  board: esp8285
+
+wifi:
+  ap:
+
+status_led:
+  pin:
+    number: GPIO13
+    inverted: true
+
+binary_sensor:
+  - platform: gpio
+    name: Button
+    pin:
+      number: GPIO0
+      inverted: true
+      mode: INPUT_PULLUP
+
+remote_receiver:
+  id: rf_receiver
+  pin: GPIO4
+  tolerance: 25%
+  filter: 50us
+  idle: 6ms
+  buffer_size: 4kb
+
+remote_transmitter:
+  id: rf_transmitter
+  pin: GPIO5
+  carrier_duty_percent: 100%
