@@ -200,6 +200,226 @@ This example adds a button that transmits an illustrative RC Switch code. Replac
 
 For longer repeated transmissions, individual transmission actions separated by automation delays can reduce continuous blocking. Preserve the target protocol's required timing and verify reliable operation.
 
+## Integrating RF Devices
+
+The basic configuration provides the functionality required
+to receive and transmit RF signals. It does not provide
+out-of-the-box support for individual RF devices.
+
+Users are responsible for identifying the RF protocol,
+capturing the correct remote control codes and implementing
+the ESPHome configuration and automations required for their
+devices.
+
+When integrating a new RF device:
+
+1. Enable RF reception logging using the `dump` option.
+2. Capture the signals transmitted by the original remote.
+3. Identify the protocol, device address, channel and commands.
+4. Determine the number of repeated frames and the timing
+   between them.
+5. Reproduce the original transmission using the appropriate
+   ESPHome transmitter action.
+6. Verify that the target device responds reliably.
+7. Implement the required ESPHome entities and automations.
+
+Some devices transmit multiple frames with different payloads
+during a single button press. Capturing only the first decoded
+frame may therefore not be sufficient.
+
+If the protocol is not natively supported by ESPHome, raw
+signal reception and transmission may be used.
+
+## RF Communication Best Practices
+
+The following recommendations are based on practical
+experience integrating RF devices using the modified
+Sonoff RF Bridge R2 V2.2.
+
+### Receiver Buffer Size
+
+The ESP8285 uses software-based RF transmission, which blocks
+execution while generating the signal.
+
+During transmission, the onboard RF receiver may continue
+receiving signals, resulting in receiver buffer overflows.
+
+Increasing the receiver buffer size to 4 KB and splitting
+repeated transmissions into individual transmission actions
+resolved the buffer overflows observed during testing.
+
+The appropriate buffer size depends on the RF protocol,
+signal length and available memory.
+
+### Repeated Transmissions
+
+Many RF devices require commands to be transmitted multiple
+times.
+
+Using the native transmitter repeat option may result in
+relatively long blocking operations on the ESP8285.
+
+An alternative is to use an ESPHome script with individual
+transmission actions separated by delays.
+
+This allows ESPHome to process other tasks between individual
+RF frames.
+
+The number of repetitions and inter-frame delay must match
+the requirements of the target RF device.
+
+### TX Echo Suppression
+
+The onboard RF receiver may detect signals transmitted by
+the onboard RF transmitter.
+
+When received RF signals are used to trigger automations,
+these echoes may cause unintended actions or feedback loops.
+
+A transmission state flag can be used to distinguish
+incoming RF signals from locally generated transmissions.
+
+It may also be necessary to ignore received signals for
+a short period after transmission has completed.
+
+### Duplicate Frame Filtering
+
+RF remotes commonly transmit multiple frames for a single
+button press.
+
+Without duplicate filtering, a single button press may
+trigger the same automation multiple times.
+
+Duplicate filtering can be implemented by tracking the
+last accepted command and its reception timestamp.
+
+The filtering should take the device address, channel and
+command into account, where applicable.
+
+The filtering interval must be adapted to the protocol
+and behaviour of the original remote.
+
+### Passive State Synchronisation
+
+When an RF device can be controlled by both ESPHome and
+its original remote, ESPHome may not be aware of changes
+made using the original remote.
+
+Received RF commands can be used to update the state of
+the corresponding ESPHome entity.
+
+When updating an entity in response to a received command,
+the associated transmission action must be suppressed to
+prevent the command from being transmitted again.
+
+For example, a time-based cover can use received open,
+close and stop commands to synchronise its estimated
+position and operation.
+
+This does not provide actual position feedback from the
+physical device.
+
+### RF LED Activity
+
+If the optional RF LED modification has been performed,
+the LED can be used to indicate RF activity.
+
+The following behaviour is recommended:
+
+- Briefly illuminate the LED when a valid RF command
+  has been received.
+- Keep the LED illuminated for the entire duration of
+  an RF transmission.
+- Switch the LED off when transmission has completed.
+- Do not trigger reception feedback for duplicate frames
+  or locally transmitted signals.
+
+Reception and transmission feedback should be coordinated
+to prevent a reception automation from switching off the
+LED while a transmission is in progress.
+
+### Advanced Configuration Example
+
+The following example demonstrates the techniques described
+above using a Dooya-compatible RF remote and a time-based
+cover.
+
+It includes:
+
+- Parameterised RF transmission scripts.
+- Individual frame transmission with inter-frame delays.
+- Multi-phase RF transmissions.
+- TX echo suppression.
+- Duplicate frame filtering.
+- Passive cover state synchronisation.
+- RF LED activity indication.
+- Estimated cover position persistence.
+
+```yaml file=example-dooya.yaml
+```
+
+This example is provided as a reference implementation.
+The remote ID, channel, commands, transmission timing and
+cover travel durations must be adapted to the target device.
+
+The RF protocol and timing used in this example should not
+be assumed to apply to other RF devices.
+
+## Representing RF Devices in Home Assistant
+
+A single Sonoff RF Bridge can communicate with multiple
+independent RF devices.
+
+Rather than grouping all RF-controlled entities under the
+Sonoff RF Bridge itself, ESPHome sub-devices can be used to
+represent individual physical RF devices.
+
+The `via` device relation allows a physical RF device to
+be represented as a separate device connected through the
+Sonoff RF Bridge.
+
+For example:
+
+```yaml inline
+esphome:
+  devices:
+    - id: rf_cover
+      name: "RF Cover"
+      relation: via
+```
+
+Entities belonging to the RF device can then be associated
+with the sub-device using the `device_id` option.
+
+```yaml inline
+cover:
+  - platform: time_based
+    name: "Cover"
+    device_id: rf_cover
+```
+
+Multiple entities, such as covers, sensors, switches and
+buttons, can be associated with the same sub-device.
+
+This allows Home Assistant to represent the RF Bridge as
+a gateway rather than as the physical device being
+controlled.
+
+### Integration Support
+
+Sub-device support depends on the integration used to
+connect ESPHome to Home Assistant.
+
+As of ESPHome 2026.11.1, the native API supports sub-devices
+with the `via` relation.
+
+MQTT discovery does not yet include the corresponding
+sub-device information. When using MQTT, entities may
+therefore still appear under the main ESPHome device.
+
+Users requiring this functionality should check the
+current ESPHome release for MQTT sub-device support.
+
 ## Known Limitations
 
 - The hardware operates in the 433 MHz band; compatibility depends on modulation and protocol.
