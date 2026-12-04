@@ -121,13 +121,11 @@ performed over the air (OTA).
 
 Disconnect all power sources. The direct modification requires cutting PCB traces and soldering to small components. The RF LED modification is optional.
 
-The [RFLink32 direct modification guide](https://github.com/schmurtzm/RFLink32-For-Sonoff-RF-Bridge#hardware-mod--direct-hack) provides photographs of the precise trace-cut locations for R2 V2.2. Consult these before cutting.
-
 ### Required Materials
 
 - Fine-tip soldering iron, solder and flux
 - Fine insulated wire
-- Two 330 Ω resistors
+- 2 or 3 330 Ω resistors
 - Multimeter and precision knife
 - Magnification (recommended)
 
@@ -214,8 +212,3 @@ For longer repeated transmissions, individual transmission actions separated by 
 ## References
 
 - [RFLink32 for Sonoff RF Bridge](https://github.com/schmurtzm/RFLink32-For-Sonoff-RF-Bridge) (direct modification reference; credits mateine for R2 V2.2 solder points)
-- [ESPHome ESP8266 platform](https://esphome.io/components/esp8266/)
-- [Remote Receiver](https://esphome.io/components/remote_receiver/)
-- [Remote Transmitter](https://esphome.io/components/remote_transmitter/)
-- [RF Bridge component](https://esphome.io/components/rf_bridge/)
-- [Status LED](https://esphome.io/components/status_led/)
