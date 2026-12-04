@@ -3,7 +3,7 @@
 # Includes its own RF LED configuration.
 # Replace these example values with those captured from your own remote.
 substitutions:
-  dooya_remote_id: '0x12345678'
+  dooya_remote_id: '0x123456'
   dooya_channel: '5'
   dooya_open_duration: 30s
   dooya_close_duration: 30s
