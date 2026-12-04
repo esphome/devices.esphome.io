@@ -28,10 +28,9 @@
       return {};  // no value: modbus_controller writes nothing
     }
     return (float) ((v / 100) * 256 + (v % 100));
-.sel: &sel      # writable choice
+.sel: &sel      # writable choice, U_WORD unless value_type is given
   platform: modbus_controller
   modbus_controller_id: windmi
-  value_type: U_WORD
   entity_category: config
 .sw: &sw        # writable on/off
   platform: modbus_controller

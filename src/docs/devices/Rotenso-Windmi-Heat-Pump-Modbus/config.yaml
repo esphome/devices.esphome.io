@@ -25,6 +25,9 @@ logger:
 wifi:
   ap:
 
+# serves the Wi-Fi setup page on the fallback access point
+captive_portal:
+
 uart:
   id: uart_hp
   tx_pin: GPIO17
@@ -44,7 +47,6 @@ modbus_controller:
     modbus_id: modbus_hp
     address: ${hp_address}
     update_interval: 30s
-    command_throttle: 200ms
 
 one_wire:
   - platform: gpio
@@ -73,17 +75,22 @@ spi:
   register_type: holding
   value_type: U_WORD
   state_class: measurement
+.total: &total  # running total that only grows
+  platform: modbus_controller
+  modbus_controller_id: windmi
+  register_type: holding
+  value_type: U_WORD
+  state_class: total_increasing
 .diag: &diag    # diagnostic value
   platform: modbus_controller
   modbus_controller_id: windmi
   register_type: holding
   value_type: U_WORD
   entity_category: diagnostic
-.bin: &bin      # on/off status, bit 0 unless a bitmask is given
+.bin: &bin      # on/off status; each item sets its bitmask
   platform: modbus_controller
   modbus_controller_id: windmi
   register_type: holding
-  bitmask: 1
 .alarm: &alarm  # one alarm bit
   platform: modbus_controller
   modbus_controller_id: windmi
@@ -105,7 +112,11 @@ sensor:
 
   - platform: max6675
     name: "Flue gas temperature"
-    cs_pin: GPIO5
+    cs_pin:
+      # the ESP32's default SPI chip select; this strapping pin only sets SDIO timing at boot,
+      # and the MAX6675 chip select input does not pull it low
+      number: GPIO5
+      ignore_strapping_warning: true
     update_interval: 10s
     accuracy_decimals: 0
 
@@ -265,16 +276,14 @@ sensor:
     unit_of_measurement: "V"
     device_class: voltage
     filters: [{multiply: 0.5}]
-  - <<: *val
+  - <<: *total
     name: "HP compressor runtime"
     address: 0x0174
     unit_of_measurement: h
-    state_class: total_increasing
-  - <<: *val
+  - <<: *total
     name: "HP pump runtime"
     address: 0x0176
     unit_of_measurement: h
-    state_class: total_increasing
   # ----- Heat pump: diagnostics -----
   # 0 = no hydraulic alarm; single alarms are binary sensors below
   - <<: *diag
@@ -338,30 +347,39 @@ binary_sensor:
   - <<: *bin
     name: "HP night mode limiting compressor"
     address: 0x0044
+    bitmask: 1
   - <<: *bin
     name: "HP eco mode"
     address: 0x0067
+    bitmask: 1
   - <<: *bin
     name: "HP flow switch closed"
     address: 0x0069
+    bitmask: 1
   - <<: *bin
     name: "HP discrete input 5 closed"
     address: 0x006A
+    bitmask: 1
   - <<: *bin
     name: "HP discrete input 6 closed"
     address: 0x006B
+    bitmask: 1
   - <<: *bin
     name: "HP discrete input 7 closed"
     address: 0x006C
+    bitmask: 1
   - <<: *bin
     name: "HP discrete input 8 closed"
     address: 0x006D
+    bitmask: 1
   - <<: *bin
     name: "HP hot water valve open"
     address: 0x00D2
+    bitmask: 1
   - <<: *bin
     name: "HP low pressure switch"
     address: 0x101F
+    bitmask: 1
     device_class: problem
   - <<: *bin
     name: "HP high pressure switch"
