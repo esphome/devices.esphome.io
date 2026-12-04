@@ -116,7 +116,8 @@ performed over the air (OTA).
 
 ## Hardware Modification
 
-Disconnect all power sources. The direct modification requires cutting PCB traces and soldering to small components. The RF LED modification is optional.
+Disconnect all power sources. The direct modification requires cutting PCB traces and soldering to 
+small components. The RF LED modification is optional.
 
 ### Required Materials
 
@@ -128,15 +129,18 @@ Disconnect all power sources. The direct modification requires cutting PCB trace
 
 ### USB Data Lines
 
-Isolate GPIO4 and GPIO5 from the USB data lines by cutting the two corresponding traces on the back of the PCB. USB power remains available. Verify isolation with a multimeter.
+Isolate GPIO4 and GPIO5 from the USB data lines by cutting the two corresponding traces on the 
+back of the PCB. USB power remains available. Verify isolation with a multimeter.
 
 ### RF Receiver
 
-Cut the receiver signal trace to the original RF microcontroller on the front of the PCB. Connect GPIO4 (USBRXD) to pin 5 of U4 through a 330 Ω resistor.
+Cut the receiver signal trace to the original RF microcontroller on the front of the PCB. 
+Connect GPIO4 (USBRXD) to pin 5 of U4 through a 330 Ω resistor.
 
 ### RF Transmitter
 
-Cut the transmitter signal trace to the original RF microcontroller on the back of the PCB. Connect GPIO5 (USBTXD) to pin 4 of U5 through a 330 Ω resistor.
+Cut the transmitter signal trace to the original RF microcontroller on the back of the PCB. 
+Connect GPIO5 (USBTXD) to pin 4 of U5 through a 330 Ω resistor.
 
 ### RF LED
 
@@ -161,18 +165,21 @@ inverted GPIO output in ESPHome.
 
 ### Verification
 
-Before applying power, check the USB data trace isolation, RF microcontroller isolation, resistor connections and absence of unintended shorts. Check the optional LED connection if fitted.
+Before applying power, check the USB data trace isolation, RF microcontroller isolation, resistor 
+connections and absence of unintended shorts. Check the optional LED connection if fitted.
 
 ## Basic Configuration
 
-The following configuration defines the device hardware. Add your preferred network, logging, API or MQTT, and OTA settings separately.
+The following configuration defines the device hardware. Add your preferred network, logging, 
+API or MQTT, and OTA settings separately.
 
 ```yaml file=config.yaml
 ```
 
 ### Optional RF LED
 
-For the optional LED modification, merge the following configuration into the base configuration. The LED illuminates during individual transmissions.
+For the optional LED modification, merge the following configuration into the base configuration.
+The LED illuminates during individual transmissions.
 
 ```yaml file=rf-led.yaml
 ```
@@ -181,21 +188,25 @@ For the optional LED modification, merge the following configuration into the ba
 
 ### RF Reception
 
-Use the following example to inspect RC Switch signals and expose a matching received code as a binary sensor. Replace the illustrative code and protocol with values captured from your own device.
+Use the following example to inspect RC Switch signals and expose a matching received code as a binary sensor. 
+Replace the illustrative code and protocol with values captured from your own device.
 
 ```yaml file=example-rf-reception.yaml
 ```
 
-To investigate unknown protocols, use `dump: all` or `dump: raw` under the existing `remote_receiver` configuration. Remove unnecessary decoders and logging after identification.
+To investigate unknown protocols, use `dump: all` or `dump: raw` under the existing `remote_receiver` configuration.
+Remove unnecessary decoders and logging after identification.
 
 ### RF Transmission
 
-This example adds a button that transmits an illustrative RC Switch code. Replace the code, protocol and repetition settings with those required by your device.
+This example adds a button that transmits an illustrative RC Switch code. Replace the code, protocol and repetition 
+settings with those required by your device.
 
 ```yaml file=example-rc-switch.yaml
 ```
 
-For longer repeated transmissions, individual transmission actions separated by automation delays can reduce continuous blocking. Preserve the target protocol's required timing and verify reliable operation.
+For longer repeated transmissions, individual transmission actions separated by automation delays can reduce continuous blocking.
+Preserve the target protocol's required timing and verify reliable operation.
 
 ## Integrating RF Devices
 
