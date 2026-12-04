@@ -1,0 +1,621 @@
+substitutions:
+  name: heating-monitor
+  friendly_name: Heating monitor
+  hp_address: "11"            # Windmi Modbus address, factory default
+  flow_k: "6.0"               # YF-B10 nominal: f [Hz] = 6 x Q [L/min] - 8
+  flow_offset: "8.0"
+  # Replace both after the first boot (step 3)
+  tank_addr: "0x0000000000000001"
+  return_addr: "0x0000000000000002"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+wifi:
+  ap:
+
+uart:
+  id: uart_hp
+  tx_pin: GPIO17
+  rx_pin: GPIO16
+  baud_rate: 9600
+  data_bits: 8
+  parity: NONE
+  stop_bits: 1
+
+modbus:
+  id: modbus_hp
+  uart_id: uart_hp
+  send_wait_time: 250ms
+
+modbus_controller:
+  - id: windmi
+    modbus_id: modbus_hp
+    address: ${hp_address}
+    update_interval: 30s
+    command_throttle: 200ms
+
+one_wire:
+  - platform: gpio
+    pin: GPIO4
+
+spi:
+  clk_pin: GPIO18
+  miso_pin: GPIO19
+
+# ---------- Templates for heat pump registers (ESPHome ignores keys that start with a dot) ----------
+.t: &t          # temperature, register = degrees C x 10, -40 means "no sensor"
+  platform: modbus_controller
+  modbus_controller_id: windmi
+  register_type: holding
+  value_type: S_WORD
+  unit_of_measurement: "°C"
+  device_class: temperature
+  state_class: measurement
+  accuracy_decimals: 1
+  filters:
+    - multiply: 0.1
+    - lambda: 'return x <= -39.9 ? NAN : x;'
+.val: &val      # measured value
+  platform: modbus_controller
+  modbus_controller_id: windmi
+  register_type: holding
+  value_type: U_WORD
+  state_class: measurement
+.diag: &diag    # diagnostic value
+  platform: modbus_controller
+  modbus_controller_id: windmi
+  register_type: holding
+  value_type: U_WORD
+  entity_category: diagnostic
+.bin: &bin      # on/off status, bit 0 unless a bitmask is given
+  platform: modbus_controller
+  modbus_controller_id: windmi
+  register_type: holding
+  bitmask: 1
+.alarm: &alarm  # one alarm bit
+  platform: modbus_controller
+  modbus_controller_id: windmi
+  register_type: holding
+  device_class: problem
+  entity_category: diagnostic
+
+sensor:
+  # ----- Local sensors -----
+  - platform: dallas_temp
+    address: ${tank_addr}
+    name: "Buffer tank temperature"
+    update_interval: 30s
+
+  - platform: dallas_temp
+    address: ${return_addr}
+    name: "Floor heating return temperature"
+    update_interval: 30s
+
+  - platform: max6675
+    name: "Flue gas temperature"
+    cs_pin: GPIO5
+    update_interval: 10s
+    accuracy_decimals: 0
+
+  - platform: pulse_counter
+    id: circuit_flow
+    name: "Circuit flow"
+    pin:
+      number: GPIO27
+      mode: INPUT
+    update_interval: 10s
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 1
+    state_class: measurement
+    icon: mdi:water-pump
+    filters:
+      - lambda: |-
+          // pulse_counter reports pulses per minute
+          float hz = x / 60.0;
+          if (hz < 1.0) return 0.0;
+          return (hz + ${flow_offset}) / ${flow_k};
+
+  # ----- Heat pump: water and refrigerant temperatures -----
+  - <<: *t
+    name: "HP outdoor air temperature"
+    address: 0x0001
+  - <<: *t
+    name: "HP indoor air temperature"
+    address: 0x0002
+  - <<: *t
+    name: "HP entering water temperature"
+    address: 0x0003
+    id: hp_ewt
+  - <<: *t
+    name: "HP leaving water temperature"
+    address: 0x0004
+    id: hp_lwt
+  - <<: *t
+    name: "HP refrigerant liquid temperature"
+    address: 0x0005
+  - <<: *t
+    name: "HP compressor discharge temperature"
+    address: 0x000A
+  - <<: *t
+    name: "HP outdoor coil temperature"
+    address: 0x000B
+  - <<: *t
+    name: "HP hot water tank temperature"
+    address: 0x00CE
+  - <<: *t
+    name: "HP leaving water temperature at plate exchanger"
+    address: 0x1008
+  - <<: *t
+    name: "HP inverter cooling pipe temperature"
+    address: 0x1013
+  - <<: *t
+    name: "HP inverter module temperature"
+    address: 0x1023
+  - <<: *t
+    name: "HP defrost reference temperature"
+    address: 0x1024
+  - <<: *t
+    name: "HP target discharge temperature"
+    address: 0x1026
+  # ----- Heat pump: compressor, pump, fans, valve -----
+  - <<: *val
+    name: "HP compressor frequency"
+    address: 0x0017
+    unit_of_measurement: "Hz"
+    accuracy_decimals: 1
+    filters: [{multiply: 0.1}]
+  - <<: *val
+    name: "HP compressor frequency target"
+    address: 0x100F
+    unit_of_measurement: "Hz"
+    accuracy_decimals: 1
+    filters: [{multiply: 0.1}]
+  - <<: *val
+    name: "HP pump speed"
+    address: 0x0055
+    unit_of_measurement: "%"
+  - <<: *val
+    id: hp_flow
+    name: "HP water flow"
+    address: 0x102A
+    unit_of_measurement: "m³/h"
+    accuracy_decimals: 2
+    filters: [{multiply: 0.01}]
+  # 0 to 8
+  - <<: *val
+    name: "HP fan speed level"
+    address: 0x1005
+  - <<: *val
+    name: "HP upper fan speed"
+    address: 0x101D
+    unit_of_measurement: rpm
+    filters: [{multiply: 10}]
+  - <<: *val
+    name: "HP lower fan speed"
+    address: 0x101E
+    unit_of_measurement: rpm
+    filters: [{multiply: 10}]
+  - <<: *val
+    name: "HP upper fan speed target"
+    address: 0x101A
+    unit_of_measurement: rpm
+    filters: [{multiply: 10}]
+  - <<: *val
+    name: "HP lower fan speed target"
+    address: 0x101B
+    unit_of_measurement: rpm
+    filters: [{multiply: 10}]
+  - <<: *val
+    name: "HP expansion valve opening"
+    address: 0x1012
+    unit_of_measurement: steps
+    filters: [{multiply: 4}]
+  - <<: *val
+    name: "HP expansion valve opening target"
+    address: 0x101C
+    unit_of_measurement: steps
+    filters: [{multiply: 4}]
+  # ----- Heat pump: capacity and electrical -----
+  - <<: *val
+    name: "HP rated capacity"
+    address: 0x1006
+    unit_of_measurement: "kW"
+  # index, the manual gives no unit
+  - <<: *val
+    name: "HP capacity demand from water side"
+    address: 0x1001
+  - <<: *val
+    name: "HP capacity demand after outdoor unit limits"
+    address: 0x1002
+  - <<: *val
+    name: "HP capacity output"
+    address: 0x1004
+  - <<: *val
+    name: "HP AC current"
+    address: 0x1014
+    unit_of_measurement: "A"
+    device_class: current
+    filters: [{multiply: 2}]
+  - <<: *val
+    name: "HP DC current"
+    address: 0x1015
+    unit_of_measurement: "A"
+    device_class: current
+    filters: [{multiply: 4}]
+  - <<: *val
+    name: "HP AC voltage"
+    address: 0x1016
+    unit_of_measurement: "V"
+    device_class: voltage
+  - <<: *val
+    name: "HP DC bus voltage"
+    address: 0x1017
+    unit_of_measurement: "V"
+    device_class: voltage
+    filters: [{multiply: 0.5}]
+  - <<: *val
+    name: "HP compressor runtime"
+    address: 0x0174
+    unit_of_measurement: h
+    state_class: total_increasing
+  - <<: *val
+    name: "HP pump runtime"
+    address: 0x0176
+    unit_of_measurement: h
+    state_class: total_increasing
+  # ----- Heat pump: diagnostics -----
+  # 0 = no hydraulic alarm; single alarms are binary sensors below
+  - <<: *diag
+    name: "HP alarm word 1"
+    address: 0x1009
+  - <<: *diag
+    name: "HP alarm word 2"
+    address: 0x100A
+  - <<: *diag
+    name: "HP alarm word 3"
+    address: 0x100B
+  - <<: *diag
+    name: "HP alarm word 4"
+    address: 0x100C
+  - <<: *diag
+    name: "HP outdoor program version"
+    address: 0x1020
+  - <<: *diag
+    name: "HP outdoor EEPROM version"
+    address: 0x1021
+  - <<: *diag
+    name: "HP outdoor board checksum high"
+    address: 0x1027
+  - <<: *diag
+    name: "HP outdoor board checksum low"
+    address: 0x1028
+  - <<: *diag
+    name: "HP indoor board checksum high"
+    address: 0x1029
+  - <<: *diag
+    name: "HP indoor board checksum low"
+    address: 0x1030
+  - <<: *diag
+    name: "HP Modbus baud rate"
+    address: 0x1031
+    unit_of_measurement: "Bd"
+    filters: [{multiply: 100}]
+  # row 132 in the newer manual edition
+  - <<: *diag
+    name: "HP Modbus address"
+    address: 0x1033
+  # values shown as text further down
+  - <<: *val
+    id: hp_mode_raw
+    internal: true
+    address: 0x002D
+  - <<: *val
+    id: hp_dhw_mode_raw
+    internal: true
+    address: 0x00C9
+  - <<: *val
+    id: "hp_p6_raw"
+    internal: true
+    address: 0x1022
+  - <<: *val
+    id: hp_parity_raw
+    internal: true
+    address: 0x1032
+binary_sensor:
+  # ----- Status -----
+  - <<: *bin
+    name: "HP night mode limiting compressor"
+    address: 0x0044
+  - <<: *bin
+    name: "HP eco mode"
+    address: 0x0067
+  - <<: *bin
+    name: "HP flow switch closed"
+    address: 0x0069
+  - <<: *bin
+    name: "HP discrete input 5 closed"
+    address: 0x006A
+  - <<: *bin
+    name: "HP discrete input 6 closed"
+    address: 0x006B
+  - <<: *bin
+    name: "HP discrete input 7 closed"
+    address: 0x006C
+  - <<: *bin
+    name: "HP discrete input 8 closed"
+    address: 0x006D
+  - <<: *bin
+    name: "HP hot water valve open"
+    address: 0x00D2
+  - <<: *bin
+    name: "HP low pressure switch"
+    address: 0x101F
+    device_class: problem
+  - <<: *bin
+    name: "HP high pressure switch"
+    address: 0x101F
+    bitmask: 2
+    device_class: problem
+  # ----- Outdoor unit outputs (register 100EH) -----
+  - <<: *bin
+    name: "HP fan output high"
+    address: 0x100E
+    bitmask: 0x01
+  - <<: *bin
+    name: "HP fan output low"
+    address: 0x100E
+    bitmask: 0x02
+  - <<: *bin
+    name: "HP compressor heater"
+    address: 0x100E
+    bitmask: 0x04
+  - <<: *bin
+    name: "HP base pan heater"
+    address: 0x100E
+    bitmask: 0x08
+  - <<: *bin
+    name: "HP power PTC output"
+    address: 0x100E
+    bitmask: 0x10
+  - <<: *bin
+    name: "HP solenoid valve 1"
+    address: 0x100E
+    bitmask: 0x20
+  - <<: *bin
+    name: "HP four-way valve"
+    address: 0x100E
+    bitmask: 0x40
+  - <<: *bin
+    name: "HP solenoid valve 2"
+    address: 0x100E
+    bitmask: 0x80
+  # ----- Why the compressor frequency is being limited (registers 1019H and 1025H) -----
+  - <<: *bin
+    name: "HP limit: outdoor coil temperature"
+    address: 0x1019
+    bitmask: 0x01
+    entity_category: diagnostic
+  - <<: *bin
+    name: "HP limit: outdoor air temperature"
+    address: 0x1019
+    bitmask: 0x02
+    entity_category: diagnostic
+  - <<: *bin
+    name: "HP limit: discharge temperature"
+    address: 0x1019
+    bitmask: 0x04
+    entity_category: diagnostic
+  - <<: *bin
+    name: "HP limit: supply voltage"
+    address: 0x1019
+    bitmask: 0x08
+    entity_category: diagnostic
+  - <<: *bin
+    name: "HP limit: current"
+    address: 0x1019
+    bitmask: 0x10
+    entity_category: diagnostic
+  - <<: *bin
+    name: "HP limit: inverter module temperature"
+    address: 0x1019
+    bitmask: 0x20
+    entity_category: diagnostic
+  - <<: *bin
+    name: "HP limit: night mode"
+    address: 0x1019
+    bitmask: 0x40
+    entity_category: diagnostic
+  - <<: *bin
+    name: "HP limit: leaving water temperature"
+    address: 0x1019
+    bitmask: 0x80
+    entity_category: diagnostic
+  - <<: *bin
+    name: "HP limit: water temperature difference"
+    address: 0x1025
+    bitmask: 0x01
+    entity_category: diagnostic
+  - <<: *bin
+    name: "HP limit: heating superheat"
+    address: 0x1025
+    bitmask: 0x02
+    entity_category: diagnostic
+  - <<: *bin
+    name: "HP limit: minimum frequency for outdoor temperature"
+    address: 0x1025
+    bitmask: 0x04
+    entity_category: diagnostic
+  - <<: *bin
+    name: "HP limit: cooling refrigerant temperature"
+    address: 0x1025
+    bitmask: 0x08
+    entity_category: diagnostic
+  # ----- Alarms, hydraulic side (register 1009H; codes as on the wired controller) -----
+  - <<: *alarm
+    name: "HP alarm E0 water flow switch"
+    address: 0x1009
+    bitmask: 0x0001
+  - <<: *alarm
+    name: "HP alarm E1 communication with outdoor board"
+    address: 0x1009
+    bitmask: 0x0002
+  - <<: *alarm
+    name: "HP alarm E2 water sensor after electric heater"
+    address: 0x1009
+    bitmask: 0x0004
+  - <<: *alarm
+    name: "HP alarm E3 refrigerant gas sensor"
+    address: 0x1009
+    bitmask: 0x0008
+  - <<: *alarm
+    name: "HP alarm E4 refrigerant liquid sensor"
+    address: 0x1009
+    bitmask: 0x0010
+  - <<: *alarm
+    name: "HP alarm E5 outdoor unit fault"
+    address: 0x1009
+    bitmask: 0x0020
+  - <<: *alarm
+    name: "HP alarm E6 hot water tank sensor"
+    address: 0x1009
+    bitmask: 0x0040
+  - <<: *alarm
+    name: "HP alarm E7 entering water sensor"
+    address: 0x1009
+    bitmask: 0x0080
+  - <<: *alarm
+    name: "HP alarm E8 leaving water sensor"
+    address: 0x1009
+    bitmask: 0x0100
+  - <<: *alarm
+    name: "HP alarm E9 communication with wired controller"
+    address: 0x1009
+    bitmask: 0x0200
+  - <<: *alarm
+    name: "HP alarm EA second zone sensor"
+    address: 0x1009
+    bitmask: 0x0400
+  - <<: *alarm
+    name: "HP alarm EB auxiliary heat source sensor"
+    address: 0x1009
+    bitmask: 0x0800
+  # ----- Alarms, water protections (register 100AH) -----
+  - <<: *alarm
+    name: "HP alarm P1 water temperature difference too large"
+    address: 0x100A
+    bitmask: 0x0002
+  - <<: *alarm
+    name: "HP alarm P2 water flow too low"
+    address: 0x100A
+    bitmask: 0x0004
+  - <<: *alarm
+    name: "HP alarm P3 water temperature difference abnormal"
+    address: 0x100A
+    bitmask: 0x0008
+  - <<: *alarm
+    name: "HP alarm P6 electric heater overheat"
+    address: 0x100A
+    bitmask: 0x0040
+  # ----- Alarms, outdoor unit (registers 100BH and 100CH; codes as on the outdoor board display) -----
+  - <<: *alarm
+    name: "HP outdoor alarm coil sensor"
+    address: 0x100B
+    bitmask: 0x0001
+  - <<: *alarm
+    name: "HP outdoor alarm discharge sensor"
+    address: 0x100B
+    bitmask: 0x0002
+  - <<: *alarm
+    name: "HP outdoor alarm refrigerant temperature too high"
+    address: 0x100B
+    bitmask: 0x0008
+  - <<: *alarm
+    name: "HP outdoor alarm inverter protection 3 times in 30 min"
+    address: 0x100B
+    bitmask: 0x0010
+  - <<: *alarm
+    name: "HP outdoor alarm AC voltage abnormal"
+    address: 0x100B
+    bitmask: 0x0020
+  - <<: *alarm
+    name: "HP outdoor alarm outdoor air sensor"
+    address: 0x100B
+    bitmask: 0x0040
+  - <<: *alarm
+    name: "HP outdoor alarm overcurrent"
+    address: 0x100B
+    bitmask: 0x0080
+  - <<: *alarm
+    name: "HP outdoor alarm P6 inverter module protection"
+    address: 0x100B
+    bitmask: 0x0100
+  - <<: *alarm
+    name: "HP outdoor alarm H6 discharge too hot 3 times in 100 min"
+    address: 0x100B
+    bitmask: 0x0200
+  - <<: *alarm
+    name: "HP outdoor alarm H12 inverter too hot 3 times in 60 min"
+    address: 0x100B
+    bitmask: 0x0400
+  - <<: *alarm
+    name: "HP outdoor alarm E10 EEPROM"
+    address: 0x100B
+    bitmask: 0x0800
+  - <<: *alarm
+    name: "HP outdoor alarm P1 high pressure"
+    address: 0x100B
+    bitmask: 0x1000
+  - <<: *alarm
+    name: "HP outdoor alarm H5 low pressure 3 times in 30 min"
+    address: 0x100B
+    bitmask: 0x2000
+  - <<: *alarm
+    name: "HP outdoor alarm H9 fan motor 2 times in 10 min"
+    address: 0x100B
+    bitmask: 0x4000
+  - <<: *alarm
+    name: "HP outdoor alarm P5 coil too hot"
+    address: 0x100B
+    bitmask: 0x8000
+  - <<: *alarm
+    name: "HP outdoor alarm E2 communication with hydraulic board"
+    address: 0x100C
+    bitmask: 0x0001
+  - <<: *alarm
+    name: "HP outdoor alarm P9 fan motor"
+    address: 0x100C
+    bitmask: 0x0002
+  - <<: *alarm
+    name: "HP outdoor alarm Pb inverter module too hot"
+    address: 0x100C
+    bitmask: 0x0004
+  - <<: *alarm
+    name: "HP outdoor alarm H7 unit count decreased"
+    address: 0x100C
+    bitmask: 0x0008
+  - <<: *alarm
+    name: "HP outdoor alarm H10 overcurrent 3 times in 60 min"
+    address: 0x100C
+    bitmask: 0x0010
+  - <<: *alarm
+    name: "HP outdoor alarm P4 discharge temperature"
+    address: 0x100C
+    bitmask: 0x0020
+  - <<: *alarm
+    name: "HP outdoor alarm Ec cooling pipe sensor"
+    address: 0x100C
+    bitmask: 0x0040
+  - <<: *alarm
+    name: "HP outdoor alarm P2 low pressure"
+    address: 0x100C
+    bitmask: 0x0080

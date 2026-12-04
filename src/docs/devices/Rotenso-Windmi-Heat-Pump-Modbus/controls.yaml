@@ -1,0 +1,348 @@
+# Writable heat pump settings. Merge onto config.yaml.
+# Writing registers changes how the unit runs: keep to the manual ranges.
+.nt: &nt        # writable temperature, register = degrees C x 10
+  platform: modbus_controller
+  modbus_controller_id: windmi
+  value_type: S_WORD
+  multiply: 10
+  step: 0.5
+  unit_of_measurement: "°C"
+  mode: box
+  entity_category: config
+.clock: &clock  # writable time of day shown as HHMM (2230 = 22:30); register = hours x 256 + minutes
+  platform: modbus_controller
+  modbus_controller_id: windmi
+  value_type: U_WORD
+  min_value: 0
+  max_value: 2359
+  step: 1
+  mode: box
+  entity_category: config
+  lambda: |-
+    int v = (int) x;
+    return (float) ((v >> 8) * 100 + (v & 0xFF));
+  write_lambda: |-
+    int v = (int) x;
+    payload.push_back((uint16_t) ((v / 100) * 256 + (v % 100)));
+    return x;
+.sel: &sel      # writable choice
+  platform: modbus_controller
+  modbus_controller_id: windmi
+  value_type: U_WORD
+  entity_category: config
+.sw: &sw        # writable on/off
+  platform: modbus_controller
+  modbus_controller_id: windmi
+  register_type: holding
+  bitmask: 1
+  entity_category: config
+.di_opts: &di_opts
+  "Disabled": 0
+  "Power limit (night mode)": 1
+  "Load shed": 2
+  "Anti-legionella request": 3
+  "Hot water request": 4
+  "Hot water priority": 5
+.do_opts: &do_opts
+  "Disabled": 0
+  "Unit in alarm": 1
+  "Standby": 2
+  "Running": 3
+  "Cooling": 4
+  "Heating": 5
+  "Hot water": 6
+  "Defrost": 7
+  "Controlled by Modbus": 8
+.day_opts: &day_opts {"Never": 0, "Every day": 254, "Monday to Friday": 248, "Saturday and Sunday": 6}
+
+select:
+  - <<: *sel
+    name: "HP operating mode"
+    address: 0x002C
+    # modes 3 to 5 (cooling, heating or hot water alone) exist only on the factory's own-brand units
+    optionsmap: {"Off": 0, "Cooling + hot water": 1, "Heating + hot water": 2}
+  - <<: *sel
+    name: "HP occupancy mode"
+    address: 0x0029
+    optionsmap: {"Away": 0, "Sleep": 1, "Home": 2}
+  - <<: *sel
+    name: "HP controlled by"
+    address: 0x0209
+    optionsmap: {"Dry contacts": 1, "Wired controller": 2}
+  - <<: *sel
+    name: "HP regulates on"
+    address: 0x100D
+    optionsmap: {"Water temperature": 0, "Room air temperature": 1}
+  - <<: *sel
+    name: "HP backup heat sources"
+    address: 0x0259
+    optionsmap:
+      "Loop heaters + hot water heater + boiler": 0
+      "Loop heaters + hot water heater": 1
+      "Hot water heater + boiler": 2
+      "Loop heaters + boiler": 3
+      "Hot water heater only": 4
+      "Boiler only": 5
+      "Loop heaters only": 6
+      "No backup": 7
+  - <<: *sel
+    name: "HP heating curve"
+    address: 0x0245
+    value_type: S_WORD
+    optionsmap:
+      "Fixed setpoint": -1
+      "Custom curve": 0
+      "Curve 1": 1
+      "Curve 2": 2
+      "Curve 3": 3
+      "Curve 4": 4
+      "Curve 5": 5
+      "Curve 6": 6
+      "Curve 7": 7
+      "Curve 8": 8
+      "Curve 9": 9
+      "Curve 10": 10
+      "Curve 11": 11
+      "Curve 12": 12
+  - <<: *sel
+    name: "HP cooling curve"
+    address: 0x024A
+    value_type: S_WORD
+    optionsmap: {"Fixed setpoint": -1, "Custom curve": 0, "Curve 1": 1, "Curve 2": 2}
+  - <<: *sel
+    name: "HP discrete input 5 function"
+    address: 0x01F6
+    optionsmap: *di_opts
+  - <<: *sel
+    name: "HP discrete input 6 function"
+    address: 0x01F7
+    optionsmap: *di_opts
+  - <<: *sel
+    name: "HP discrete input 7 function"
+    address: 0x01F8
+    optionsmap: *di_opts
+  - <<: *sel
+    name: "HP discrete input 8 function"
+    address: 0x01F9
+    optionsmap: *di_opts
+  - <<: *sel
+    name: "HP discrete output 5 function"
+    address: 0x01F4
+    optionsmap: *do_opts
+  - <<: *sel
+    name: "HP discrete output 8 function"
+    address: 0x01FA
+    optionsmap: *do_opts
+  - <<: *sel
+    name: "HP discrete output 9 function"
+    address: 0x01FB
+    optionsmap: *do_opts
+  # day schedules are bitmaps (Monday = bit 7 ... Sunday = bit 1); other combinations must be set on the controller
+  - <<: *sel
+    name: "HP hot water schedule days"
+    address: 0x02C7
+    optionsmap: *day_opts
+  - <<: *sel
+    name: "HP anti-legionella days"
+    address: 0x02CA
+    optionsmap: *day_opts
+
+number:
+  # water side
+  - <<: *nt
+    name: "HP water setpoint"
+    address: 0x0033
+    min_value: 5
+    max_value: 63
+  - <<: *nt
+    name: "HP occupied heating water setpoint"
+    address: 0x0191
+    min_value: 25
+    max_value: 63
+  - <<: *nt
+    name: "HP unoccupied heating water offset"
+    address: 0x0192
+    min_value: -20
+    max_value: 0
+  - <<: *nt
+    name: "HP eco heating water offset"
+    address: 0x0193
+    min_value: -20
+    max_value: 0
+  - <<: *nt
+    name: "HP occupied cooling water setpoint"
+    address: 0x0197
+    min_value: 5
+    max_value: 25
+  - <<: *nt
+    name: "HP unoccupied cooling water offset"
+    address: 0x0198
+    min_value: 0
+    max_value: 10
+  - <<: *nt
+    name: "HP eco cooling water offset"
+    address: 0x0199
+    min_value: 0
+    max_value: 10
+  - <<: *nt
+    name: "HP water delta-T setpoint"
+    address: 0x0239
+    min_value: 3.5
+    max_value: 5
+  # room air side
+  - <<: *nt
+    name: "HP occupied heating air setpoint"
+    address: 0x01A5
+    min_value: 16
+    max_value: 32
+  - <<: *nt
+    name: "HP unoccupied heating air offset"
+    address: 0x01A6
+    min_value: -20
+    max_value: 0
+  - <<: *nt
+    name: "HP eco heating air offset"
+    address: 0x01A7
+    min_value: -20
+    max_value: 0
+  - <<: *nt
+    name: "HP occupied cooling air setpoint"
+    address: 0x01A8
+    min_value: 16
+    max_value: 32
+  - <<: *nt
+    name: "HP unoccupied cooling air offset"
+    address: 0x01A9
+    min_value: 0
+    max_value: 10
+  - <<: *nt
+    name: "HP eco cooling air offset"
+    address: 0x01AA
+    min_value: 0
+    max_value: 10
+  # custom climatic curves
+  - <<: *nt
+    name: "HP custom heating curve min outdoor"
+    address: 0x0246
+    min_value: -30
+    max_value: 10
+  - <<: *nt
+    name: "HP custom heating curve max outdoor"
+    address: 0x0247
+    min_value: 10
+    max_value: 30
+  - <<: *nt
+    name: "HP custom heating curve min water"
+    address: 0x0248
+    min_value: 25
+    max_value: 40
+  - <<: *nt
+    name: "HP custom heating curve max water"
+    address: 0x0249
+    min_value: 30
+    max_value: 60
+  - <<: *nt
+    name: "HP heating curve offset"
+    address: 0x019C
+    min_value: -5
+    max_value: 5
+  - <<: *nt
+    name: "HP custom cooling curve min outdoor"
+    address: 0x024B
+    min_value: 0
+    max_value: 30
+  - <<: *nt
+    name: "HP custom cooling curve max outdoor"
+    address: 0x024C
+    min_value: 24
+    max_value: 50
+  - <<: *nt
+    name: "HP custom cooling curve min water"
+    address: 0x024D
+    min_value: 5
+    max_value: 20
+  - <<: *nt
+    name: "HP custom cooling curve max water"
+    address: 0x024E
+    min_value: 5
+    max_value: 20
+  - <<: *nt
+    name: "HP cooling curve offset"
+    address: 0x019D
+    min_value: -5
+    max_value: 5
+  # hot water
+  - <<: *nt
+    name: "HP hot water setpoint"
+    address: 0x0194
+    min_value: 40
+    max_value: 63
+  - <<: *nt
+    name: "HP eco hot water setpoint"
+    address: 0x0196
+    min_value: 40
+    max_value: 63
+  - <<: *nt
+    name: "HP anti-legionella setpoint"
+    address: 0x0195
+    min_value: 60
+    max_value: 70
+  - <<: *clock
+    name: "HP hot water schedule start (HHMM)"
+    address: 0x02C8
+  - <<: *clock
+    name: "HP hot water schedule stop (HHMM)"
+    address: 0x02C9
+  - <<: *clock
+    name: "HP anti-legionella start (HHMM)"
+    address: 0x02CB
+  # night mode, backup heat, limits
+  - <<: *clock
+    name: "HP night mode start (HHMM)"
+    address: 0x0206
+  - <<: *clock
+    name: "HP night mode end (HHMM)"
+    address: 0x0207
+  - <<: *nt
+    name: "HP backup heat outdoor threshold"
+    address: 0x025C
+    min_value: -20
+    max_value: 15
+  - <<: *nt
+    name: "HP backup heat delta temperature"
+    address: 0x025B
+    min_value: 1
+    max_value: 20
+  - <<: *nt
+    name: "HP minimum outdoor temperature for compressor heating"
+    address: 0x0202
+    min_value: -26
+    max_value: 10
+  - platform: modbus_controller
+    modbus_controller_id: windmi
+    name: "HP warm-up time before backup heat"
+    address: 0x025A
+    value_type: U_WORD
+    min_value: 0
+    max_value: 60
+    step: 1
+    unit_of_measurement: "min"
+    mode: box
+    entity_category: config
+
+switch:
+  - <<: *sw
+    name: "HP hot water priority"
+    address: 0x02BF
+  - <<: *sw
+    name: "HP force discrete output 5"
+    address: 0x0140
+    disabled_by_default: true
+  - <<: *sw
+    name: "HP force discrete output 8"
+    address: 0x0151
+    disabled_by_default: true
+  - <<: *sw
+    name: "HP force discrete output 9"
+    address: 0x0152
+    disabled_by_default: true
