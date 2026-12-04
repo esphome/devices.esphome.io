@@ -1,0 +1,189 @@
+# Supplement to config.yaml and rf-led.yaml.
+# Replace these example values with those captured from your own remote.
+substitutions:
+  dooya_remote_id: '0x12345678'
+  dooya_channel: '5'
+  dooya_open_duration: 30s
+  dooya_close_duration: 30s
+
+esphome:
+  devices:
+    - id: dooya_cover
+      name: RF Cover
+      relation: via
+
+esp8266:
+  restore_from_flash: true
+
+preferences:
+  flash_write_interval: 1min
+
+globals:
+  - id: rf_tx_active
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: rf_tx_completed_at
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+  - id: dooya_last_rx_at
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+  - id: dooya_last_rx_button
+    type: uint8_t
+    restore_value: false
+    initial_value: '0'
+  - id: cover_passive_control
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+
+remote_receiver:
+  on_dooya:
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+
+          // Filter remote ID and channel.
+          if (x.id != ${dooya_remote_id} || x.channel != ${dooya_channel})
+            return;
+
+          // Filter unsupported commands and invalid check values.
+          if (x.button != 0x1 && x.button != 0x3 && x.button != 0x5)
+            return;
+          if (x.check != x.button &&
+              (x.button == 0x5 || x.check != (x.button ^ 0x0F)))
+            return;
+
+          // Ignore local transmissions and their trailing echoes.
+          if (id(rf_tx_active) ||
+              (id(rf_tx_completed_at) != 0 &&
+               now - id(rf_tx_completed_at) < 100))
+            return;
+
+          // Suppress repeated frames from the same button press.
+          if (x.button == id(dooya_last_rx_button) &&
+              now - id(dooya_last_rx_at) < 500) {
+            id(dooya_last_rx_at) = now;
+            return;
+          }
+          id(dooya_last_rx_at) = now;
+          id(dooya_last_rx_button) = x.button;
+
+          id(rf_led_rx).execute();
+
+          // Update the estimated cover state without retransmitting.
+          id(cover_passive_control) = true;
+          auto call = id(dooya_cover_entity).make_call();
+          switch (x.button) {
+            case 0x1: call.set_command_open(); break;
+            case 0x3: call.set_command_close(); break;
+            case 0x5: call.set_command_stop(); break;
+          }
+          call.perform();
+          id(cover_passive_control) = false;
+
+# Override the per-frame LED callbacks in rf-led.yaml.
+# The script below manages the LED for the entire transmission.
+remote_transmitter:
+  on_transmit: !remove
+  on_complete: !remove
+
+cover:
+  - platform: time_based
+    id: dooya_cover_entity
+    name: Cover
+    device_id: dooya_cover
+    device_class: blind
+    assumed_state: true
+    has_built_in_endstop: true
+    open_duration: ${dooya_open_duration}
+    close_duration: ${dooya_close_duration}
+    open_action:
+      - if:
+          condition:
+            lambda: return !id(cover_passive_control);
+          then:
+            - script.execute:
+                id: dooya_transmit
+                remote_id: ${dooya_remote_id}
+                channel: ${dooya_channel}
+                command: 0x1
+    close_action:
+      - if:
+          condition:
+            lambda: return !id(cover_passive_control);
+          then:
+            - script.execute:
+                id: dooya_transmit
+                remote_id: ${dooya_remote_id}
+                channel: ${dooya_channel}
+                command: 0x3
+    stop_action:
+      - if:
+          condition:
+            lambda: return !id(cover_passive_control);
+          then:
+            - script.execute:
+                id: dooya_transmit
+                remote_id: ${dooya_remote_id}
+                channel: ${dooya_channel}
+                command: 0x5
+
+script:
+  - id: rf_led_rx
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: return !id(rf_tx_active);
+          then:
+            - output.turn_on: rf_led
+            - delay: 100ms
+            - if:
+                condition:
+                  lambda: return !id(rf_tx_active);
+                then:
+                  - output.turn_off: rf_led
+
+  - id: dooya_transmit
+    mode: queued
+    parameters:
+      remote_id: int
+      channel: int
+      command: int
+    then:
+      - lambda: id(rf_tx_active) = true;
+      - script.stop: rf_led_rx
+      - output.turn_on: rf_led
+      # These frame counts and delays are specific to the tested remote.
+      - repeat:
+          count: 6
+          then:
+            - remote_transmitter.transmit_dooya:
+                transmitter_id: rf_transmitter
+                id: !lambda return remote_id;
+                channel: !lambda return channel;
+                button: !lambda return command;
+                check: !lambda return command;
+            - delay: 8ms
+      - if:
+          condition:
+            lambda: return command != 0x5;
+          then:
+            - repeat:
+                count: 6
+                then:
+                  - remote_transmitter.transmit_dooya:
+                      transmitter_id: rf_transmitter
+                      id: !lambda return remote_id;
+                      channel: !lambda return channel;
+                      button: !lambda return command;
+                      check: !lambda return command ^ 0x0F;
+                  - delay: 8ms
+      - lambda: |-
+          id(rf_tx_completed_at) = millis();
+          id(rf_tx_active) = false;
+      - output.turn_off: rf_led
