@@ -24,6 +24,7 @@ logger:
 
 wifi:
   ap:
+    password: !secret ap_password
 
 # serves the Wi-Fi setup page on the fallback access point
 captive_portal:
