@@ -205,7 +205,8 @@ settings with those required by your device.
 ```yaml file=example-rc-switch.yaml
 ```
 
-For longer repeated transmissions, individual transmission actions separated by automation delays can reduce continuous blocking.
+For longer repeated transmissions, individual transmission actions separated by automation delays can reduce
+continuous blocking.
 Preserve the target protocol's required timing and verify reliable operation.
 
 ## Integrating RF Devices
