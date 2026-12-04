@@ -15,9 +15,6 @@ receive and transmit RF signals using ESPHome.
 This documentation focuses on the Sonoff RF Bridge R2 V2.2
 hardware revision.
 
-For earlier hardware revisions, refer to the
-[original documentation](original.md).
-
 ## Acknowledgements
 
 The direct RF hardware modification described in this
