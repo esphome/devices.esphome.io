@@ -20,3 +20,12 @@ difficulty: 3
 
 ```yaml file=config.yaml
 ```
+
+## Dual State Sensor Example
+
+The following example extends the basic configuration
+with a dual-state binary sensor, using separate RF codes
+for the open and closed states.
+
+```yaml file=example.yaml
+```
