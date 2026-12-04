@@ -420,6 +420,39 @@ therefore still appear under the main ESPHome device.
 Users requiring this functionality should check the
 current ESPHome release for MQTT sub-device support.
 
+#### MQTT Workaround
+
+A temporary workaround, `mqtt_subdevices.py`, was developed
+and successfully tested during the development of this
+configuration.
+
+The script patches the ESPHome MQTT discovery implementation
+at compile time to provide separate device identifiers,
+device names and the `via_device` property for sub-devices
+configured with the `via` relation.
+
+This allows Home Assistant to correctly represent individual
+RF devices connected through the Sonoff RF Bridge when using
+MQTT.
+
+The workaround requires the PlatformIO toolchain, which is
+deprecated for the ESP8266 platform and scheduled for removal
+in ESPHome 2027.4.0.
+
+This workaround is not part of the standard configuration
+and should only be considered a temporary solution until
+native MQTT sub-device support becomes available.
+
+For further information, the workaround and the progress
+of native MQTT sub-device support, refer to:
+
+- [ESPHome discussion #3981](https://github.com/orgs/esphome/discussions/3981)
+- [ESPHome bug report #23462](https://github.com/esphome/esphome/issues/23462)
+
+Users requiring this functionality should check the current
+ESPHome release for MQTT sub-device support before applying
+the workaround.
+
 ## Known Limitations
 
 - The hardware operates in the 433 MHz band; compatibility depends on modulation and protocol.
