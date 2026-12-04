@@ -11,9 +11,9 @@ difficulty: 1
 
 Typical weather station packed with loads of sensors, delivered with preinstalled esphome and based on esp32c6 module.
 
-Hardware is available at [embinotec.de/produktseite/wetterstation](https://www.embinotec.de/produktseite/wetterstation)
+Hardware is available at [embinotec.de/produkte/wetterstation](https://www.embinotec.de/produkte/wetterstation)
 
-![embinotec-weatherstation](./weatherStation-clean-nologo.png "embinotec weatherstation")
+![embinotec-weatherstation](./weatherStation-clean-nologo.png "embinotec weatherstati
 
 ## Function range
 
@@ -33,5 +33,4 @@ Hardware is available at [embinotec.de/produktseite/wetterstation](https://www.e
 
 ## Configuration
 
-```yaml url=https://github.com/embinotec/embinotec-esphome-weatherstation/blob/master/sanitized/esphome/embinotec-weatherstation.yaml
-```
+```yaml url=https://github.com/embinotec/embinotec-esphome-weatherstation/blob/master/sanitized/esphome/embinotec/embinotec-esphome-weatherstation.yaml```
