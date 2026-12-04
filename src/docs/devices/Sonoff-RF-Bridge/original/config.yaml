@@ -28,7 +28,7 @@ binary_sensor:
       code: '100110011100011010101001'
       protocol: 1
 
-# use this for dual state sensors (open/closed trigger)
+  # use this for dual state sensors (open/closed trigger)
   - platform: remote_receiver
     name: "Sensor 2 Open"
     internal: yes
@@ -57,7 +57,7 @@ binary_sensor:
 
 remote_receiver:
   pin: 4
-#  dump: all
+  # dump: all
   dump: rc_switch
   filter: 100us
   tolerance: 50%
