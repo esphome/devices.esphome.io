@@ -18,6 +18,21 @@ hardware revision.
 For earlier hardware revisions, refer to the
 [original documentation](original.md).
 
+## Acknowledgements
+
+The direct RF hardware modification described in this
+documentation is based on the original work by
+[Schmurtz](https://github.com/schmurtzm) for the
+[RFLink32 for Sonoff RF Bridge](https://github.com/schmurtzm/RFLink32-For-Sonoff-RF-Bridge)
+project.
+
+This documentation adapts his hardware modification for use
+with ESPHome and extends it with an optional RF LED
+modification and ESPHome configuration examples.
+
+The original hardware modification photographs are credited
+to Schmurtz.
+
 ## Hardware
 
 ### Hardware Identification
@@ -116,8 +131,6 @@ The [RFLink32 direct modification guide](https://github.com/schmurtzm/RFLink32-F
 - Multimeter and precision knife
 - Magnification (recommended)
 
-![Resistors used for the modification](./resistors.jpg)
-
 ### USB Data Lines
 
 Isolate GPIO4 and GPIO5 from the USB data lines by cutting the two corresponding traces on the back of the PCB. USB power remains available. Verify isolation with a multimeter.
@@ -130,15 +143,26 @@ Cut the receiver signal trace to the original RF microcontroller on the front of
 
 Cut the transmitter signal trace to the original RF microcontroller on the back of the PCB. Connect GPIO5 (USBTXD) to pin 4 of U5 through a 330 Ω resistor.
 
-![Modified PCB](./pcb-modified.jpg)
-
-![Modification close-up](./modification-detail-1.jpg)
-
-![Modification close-up](./modification-detail-2.jpg)
-
 ### RF LED
 
-Optionally isolate the control connection of LED1 from the original RF microcontroller and connect its cathode (lower pad in the board orientation shown) to GPIO2 through a suitable series resistor. The LED is active-low. GPIO2 must remain high during boot; verify that the modification does not interfere with startup.
+This modification is optional and allows ESPHome to control
+the original red RF activity LED (LED1).
+
+1. Remove resistor R8 to isolate the LED from the original
+   RF microcontroller.
+2. Connect the LED-side solder pad of R8 to the LOG pin
+   (GPIO2) on J2 through a 330 Ω resistor.
+3. Use heat-shrink tubing to insulate the resistor and its
+   exposed leads, preventing accidental short circuits.
+4. Verify the connections using a multimeter.
+
+![RF LED modification](rf-led-modification.jpg)
+
+*Original photograph by Schmurtz, with additional annotations
+for the RF LED modification.*
+
+The RF LED is active-low and must be configured as an
+inverted GPIO output in ESPHome.
 
 ### Verification
 
