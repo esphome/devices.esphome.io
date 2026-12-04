@@ -116,7 +116,7 @@ performed over the air (OTA).
 
 ## Hardware Modification
 
-Disconnect all power sources. The direct modification requires cutting PCB traces and soldering to 
+Disconnect all power sources. The direct modification requires cutting PCB traces and soldering to
 small components. The RF LED modification is optional.
 
 ### Required Materials
@@ -129,17 +129,17 @@ small components. The RF LED modification is optional.
 
 ### USB Data Lines
 
-Isolate GPIO4 and GPIO5 from the USB data lines by cutting the two corresponding traces on the 
+Isolate GPIO4 and GPIO5 from the USB data lines by cutting the two corresponding traces on the
 back of the PCB. USB power remains available. Verify isolation with a multimeter.
 
 ### RF Receiver
 
-Cut the receiver signal trace to the original RF microcontroller on the front of the PCB. 
+Cut the receiver signal trace to the original RF microcontroller on the front of the PCB.
 Connect GPIO4 (USBRXD) to pin 5 of U4 through a 330 Ω resistor.
 
 ### RF Transmitter
 
-Cut the transmitter signal trace to the original RF microcontroller on the back of the PCB. 
+Cut the transmitter signal trace to the original RF microcontroller on the back of the PCB.
 Connect GPIO5 (USBTXD) to pin 4 of U5 through a 330 Ω resistor.
 
 ### RF LED
@@ -165,12 +165,12 @@ inverted GPIO output in ESPHome.
 
 ### Verification
 
-Before applying power, check the USB data trace isolation, RF microcontroller isolation, resistor 
+Before applying power, check the USB data trace isolation, RF microcontroller isolation, resistor
 connections and absence of unintended shorts. Check the optional LED connection if fitted.
 
 ## Basic Configuration
 
-The following configuration defines the device hardware. Add your preferred network, logging, 
+The following configuration defines the device hardware. Add your preferred network, logging,
 API or MQTT, and OTA settings separately.
 
 ```yaml file=config.yaml
@@ -188,7 +188,7 @@ The LED illuminates during individual transmissions.
 
 ### RF Reception
 
-Use the following example to inspect RC Switch signals and expose a matching received code as a binary sensor. 
+Use the following example to inspect RC Switch signals and expose a matching received code as a binary sensor.
 Replace the illustrative code and protocol with values captured from your own device.
 
 ```yaml file=example-rf-reception.yaml
@@ -199,7 +199,7 @@ Remove unnecessary decoders and logging after identification.
 
 ### RF Transmission
 
-This example adds a button that transmits an illustrative RC Switch code. Replace the code, protocol and repetition 
+This example adds a button that transmits an illustrative RC Switch code. Replace the code, protocol and repetition
 settings with those required by your device.
 
 ```yaml file=example-rc-switch.yaml
