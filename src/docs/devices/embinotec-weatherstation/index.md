@@ -33,4 +33,5 @@ Hardware is available at [embinotec.de/produkte/wetterstation](https://www.embin
 
 ## Configuration
 
-```yaml url=https://github.com/embinotec/embinotec-esphome-weatherstation/blob/master/sanitized/esphome/embinotec/embinotec-esphome-weatherstation.yaml```
+```yaml url=https://github.com/embinotec/embinotec-esphome-weatherstation/blob/master/sanitized/esphome/embinotec/embinotec-esphome-weatherstation.yaml
+```
