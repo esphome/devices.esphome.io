@@ -65,7 +65,8 @@ DS18B20 addresses from the log (the `one_wire` component lists every device it f
 in the boot-time configuration dump, kept by the `DEBUG` log level) and put them in the `tank_addr` and
 `return_addr` substitutions.
 
-Define `ap_password`, the fallback access point's password (at least 8 characters), in your `secrets.yaml`.
+`config.yaml` carries only the hardware. Add your own Wi-Fi credentials, `api:` and `ota:` in a separate file,
+and give the fallback access point a password there (with `captive_portal:` if you want its setup page).
 
 ```yaml file=config.yaml
 ```
