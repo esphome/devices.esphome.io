@@ -24,9 +24,31 @@ The register map comes from the Modbus table in the Rotenso Windmi installation 
 with parts list, installation, commissioning, DIP switch notes and troubleshooting, is in the
 [project repository](https://github.com/tvofi/esphome-heating-monitor).
 
-The configuration is experimental and was written with AI assistance. It has been tested on one installation
-only. Writing heat pump registers changes how the unit runs and may affect its warranty: keep to the ranges in
-the manufacturer's manual.
+The configuration is experimental and was written with AI assistance. Writing heat pump registers changes how
+the unit runs and may affect its warranty: keep to the ranges in the manufacturer's manual.
+
+### Tested on hardware
+
+Tested on one installation, an ESP32 DevKit (`esp32dev`) with the hardware listed below. Rows marked "No"
+follow the Modbus table in the manufacturer's manual and have not been written on a unit.
+
+| Part | File | Tested on hardware |
+|---|---|---|
+| Read-only registers (temperatures, pressures, compressor, status) | config.yaml | Yes |
+| DS18B20 local sensors and calibration | config.yaml | Yes |
+| Thermal power and status decoding | derived-sensors.yaml | Yes |
+| Power on/off and operating mode | controls.yaml | Yes |
+| Water setpoint | controls.yaml | Yes |
+| Hot water setpoint | controls.yaml | Yes |
+| Modes 3-5 (own-brand units only) | controls.yaml | No, from the manual |
+| Other selects (occupancy, control source, regulation, backup heat sources, curves, discrete inputs/outputs) | controls.yaml | No, from the manual |
+| Occupied/unoccupied/eco water setpoints and offsets, delta-T | controls.yaml | No, from the manual |
+| Day schedules | controls.yaml | No, from the manual |
+| Room air side | controls.yaml | No, from the manual |
+| Custom curves | controls.yaml | No, from the manual |
+| Hot water eco and anti-legionella setpoints and times | controls.yaml | No, from the manual |
+| Night mode times, backup heat, limits | controls.yaml | No, from the manual |
+| Hot water priority and forced discrete outputs | controls.yaml | No, from the manual |
 
 ## Hardware
 
