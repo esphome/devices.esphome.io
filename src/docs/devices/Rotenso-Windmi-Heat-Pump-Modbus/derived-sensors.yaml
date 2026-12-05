@@ -1,0 +1,71 @@
+# Calculated values. Merge onto config.yaml.
+sensor:
+  # ----- Heat pump thermal output, calculated -----
+  - platform: template
+    name: "HP thermal power"
+    unit_of_measurement: "kW"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 2
+    update_interval: 30s
+    lambda: |-
+      if (isnan(id(hp_flow).state) || isnan(id(hp_lwt).state) || isnan(id(hp_ewt).state)) return NAN;
+      // kW = m3/h x K x 1.163
+      return id(hp_flow).state * (id(hp_lwt).state - id(hp_ewt).state) * 1.163;
+
+text_sensor:
+  - platform: template
+    name: "HP running mode"
+    update_interval: 30s
+    lambda: |-
+      if (isnan(id(hp_mode_raw).state)) return {};
+      switch ((int) id(hp_mode_raw).state) {
+        case 0: return {"Off"};
+        case 1: return {"Cooling"};
+        case 2: return {"Heating"};
+        case 4: return {"Hot water"};
+        case 7: return {"Defrost"};
+        case 20: return {"Anti-freeze"};
+        default: return {"Unknown"};
+      }
+  - platform: template
+    name: "HP hot water mode"
+    update_interval: 30s
+    lambda: |-
+      if (isnan(id(hp_dhw_mode_raw).state)) return {};
+      switch ((int) id(hp_dhw_mode_raw).state) {
+        case 0: return {"Eco"};
+        case 1: return {"Anti-legionella"};
+        case 2: return {"Regular"};
+        default: return {"Unknown"};
+      }
+  - platform: template
+    name: "HP inverter protection reason"
+    entity_category: diagnostic
+    update_interval: 30s
+    lambda: |-
+      if (isnan(id(hp_p6_raw).state)) return {};
+      switch ((int) id(hp_p6_raw).state) {
+        case 0: return {"None"};
+        case 1: return {"DC voltage too low"};
+        case 2: return {"DC voltage too high"};
+        case 4: return {"Motor control synchronisation error"};
+        case 5: return {"Compressor speed fault"};
+        case 7: return {"Phase error"};
+        case 8: return {"Compressor speed change fault"};
+        case 9: return {"Compressor speed incorrect"};
+        case 10: return {"Inverter module error"};
+        default: return {"Unknown"};
+      }
+  - platform: template
+    name: "HP Modbus parity"
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      if (isnan(id(hp_parity_raw).state)) return {};
+      switch ((int) id(hp_parity_raw).state) {
+        case 0: return {"None"};
+        case 1: return {"Odd"};
+        case 2: return {"Even"};
+        default: return {"Unknown"};
+      }
