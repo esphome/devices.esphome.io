@@ -1,0 +1,49 @@
+name: Refresh date-published suggestions
+
+# commit-date-published.yml falls back to a request-changes review suggesting
+# today's UTC date when it can't push the date-published update to a pull
+# request branch. Just after midnight UTC this moves every unapplied
+# suggestion to the new date, and dismisses it once the pages carry today's
+# date.
+
+on:
+  schedule:
+    - cron: "5 0 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: refresh-date-published
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh date-published suggestions
+    if: github.repository_owner == 'esphome'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # to check out the script below
+    steps:
+      - name: Checkout scripts
+        uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            .github/scripts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Generate a token
+        id: generate-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.ESPHOME_GITHUB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ESPHOME_GITHUB_APP_PRIVATE_KEY }}
+
+      - name: Refresh the suggestion reviews
+        uses: actions/github-script@v9.0.0
+        with:
+          github-token: ${{ steps.generate-token.outputs.token }}
+          script: |
+            const { refreshSuggestions } = require('./.github/scripts/date-published.cjs');
+            await refreshSuggestions({ github, context, core });

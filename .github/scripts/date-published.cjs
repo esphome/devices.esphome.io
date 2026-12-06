@@ -1,0 +1,233 @@
+// Helpers for keeping a new device page's `date-published` on the day a
+// maintainer approves it, always as a UTC date.
+//
+// commit-date-published.yml rewrites the frontmatter and pushes it to the pull
+// request branch. When it can't push (the head branch belongs to an
+// organization account, which never lets maintainers push to it, or the author
+// turned off "Allow edits by maintainers"), it falls back to an esphome[bot]
+// REQUEST_CHANGES review carrying a one-click suggestion per page instead.
+// refresh-date-published.yml re-runs syncReview just after midnight UTC every
+// day, so an unapplied suggestion always carries the current date, and dismisses
+// the review once every page is on today's date.
+//
+// Exported so it can be linted (`node --check`) and unit-tested with a mocked
+// GitHub client.
+
+// Hidden markers so we only ever touch our own reviews. DATE_MARKER records the
+// date a review suggests, so an up-to-date review is left alone.
+const MARKER = "<!-- date-published-suggestion -->";
+const dateMarker = (date) => `<!-- date-published: ${date} -->`;
+
+const PAGE_PATTERN = /^src\/docs\/devices\/[^/]+\/index\.md$/;
+const LINE_PATTERN = /^(date-published:[ \t]*)(\S*).*$/;
+
+// Today's date in UTC as YYYY-MM-DD.
+function utcToday(now = new Date()) {
+  return now.toISOString().slice(0, 10);
+}
+
+// The device pages a pull request adds, from its listFiles entries.
+function newDevicePages(files) {
+  return files
+    .filter((f) => f.status === "added" && PAGE_PATTERN.test(f.filename))
+    .map((f) => f.filename);
+}
+
+// Locates the date-published line of a page. Returns null when the page has
+// none, otherwise its 1-based line number, current value, and the line
+// rewritten to `today` (keeping the key and spacing, dropping any time part).
+function findDatePublished(text, today) {
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].replace(/\r$/, "").match(LINE_PATTERN);
+    if (match) {
+      return { line: i + 1, value: match[2], replacement: `${match[1]}${today}` };
+    }
+  }
+  return null;
+}
+
+// Rewrites a page's date-published to `today`. Returns the new text, or null
+// when the page has no date-published or is already on `today`.
+function rewriteDatePublished(text, today) {
+  const found = findDatePublished(text, today);
+  if (!found || found.value === today) return null;
+  const lines = text.split("\n");
+  const eol = lines[found.line - 1].endsWith("\r") ? "\r" : "";
+  lines[found.line - 1] = found.replacement + eol;
+  return lines.join("\n");
+}
+
+// Our reviews that still request changes. listReviews returns them oldest-first.
+function activeReviews(reviews) {
+  return reviews.filter(
+    (r) => r.state === "CHANGES_REQUESTED" && r.body && r.body.includes(MARKER)
+  );
+}
+
+function reviewBody(today) {
+  return [
+    MARKER,
+    dateMarker(today),
+    "## Update `date-published`",
+    "",
+    "A maintainer approved this pull request, but the `date-published` update could not be pushed to its " +
+      "branch. That happens when the branch belongs to an organization account, or when " +
+      '"Allow edits by maintainers" is turned off.',
+    "",
+    `Please set \`date-published\` to **${today}** (today, in UTC) by committing the suggestion below. ` +
+      "It is refreshed just after midnight UTC every day until it is applied, so it always carries the " +
+      "current date.",
+  ].join("\n");
+}
+
+// Reads a file at the pull request's head commit, or null when it is missing.
+async function readHeadFile({ github, pr, path }) {
+  const source = pr.head.repo || pr.base.repo;
+  try {
+    const { data } = await github.rest.repos.getContent({
+      owner: source.owner.login,
+      repo: source.name,
+      path,
+      ref: pr.head.sha,
+    });
+    return Buffer.from(data.content, data.encoding || "base64").toString("utf8");
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
+}
+
+// Brings our suggestion review on `pr` in line with its pages at the head
+// commit: dismisses it when every new page is on `today`, leaves an
+// up-to-date one alone, and otherwise replaces it with a fresh review.
+async function syncReview({ github, context, core, pr, today, reviews }) {
+  const { owner, repo } = context.repo;
+  const common = { owner, repo, pull_number: pr.number };
+  const allReviews =
+    reviews ||
+    (await github.paginate(github.rest.pulls.listReviews, { ...common, per_page: 100 }));
+  const active = activeReviews(allReviews);
+
+  const files = await github.paginate(github.rest.pulls.listFiles, { ...common, per_page: 100 });
+  const comments = [];
+  for (const path of newDevicePages(files)) {
+    const text = await readHeadFile({ github, pr, path });
+    const found = text === null ? null : findDatePublished(text, today);
+    if (!found) {
+      core.warning(`No date-published field in ${path} at ${pr.head.sha}`);
+      continue;
+    }
+    if (found.value === today) continue;
+    comments.push({
+      path,
+      line: found.line,
+      side: "RIGHT",
+      body: `\`\`\`suggestion\n${found.replacement}\n\`\`\``,
+    });
+  }
+
+  const dismiss = async (reviewsToDismiss, message) => {
+    for (const r of reviewsToDismiss) {
+      await github.rest.pulls.dismissReview({ ...common, review_id: r.id, message });
+    }
+  };
+
+  if (comments.length === 0) {
+    await dismiss(active, `date-published is on ${today}.`);
+    if (active.length) core.info(`Dismissed the date-published review on PR #${pr.number}.`);
+    return "dismissed";
+  }
+
+  const current = active.find(
+    (r) => r.commit_id === pr.head.sha && r.body.includes(dateMarker(today))
+  );
+  if (current) {
+    await dismiss(
+      active.filter((r) => r !== current),
+      "Superseded by a newer date-published suggestion."
+    );
+    core.info(`PR #${pr.number} already has a date-published suggestion for ${today}.`);
+    return "unchanged";
+  }
+
+  await dismiss(active, "Superseded by a newer date-published suggestion.");
+  await github.rest.pulls.createReview({
+    ...common,
+    commit_id: pr.head.sha,
+    event: "REQUEST_CHANGES",
+    body: reviewBody(today),
+    comments,
+  });
+  core.info(`Suggested date-published ${today} on PR #${pr.number}.`);
+  return "posted";
+}
+
+// Runs once commit-date-published.yml has tried to push. A pushed commit
+// settles the date, so our review is dismissed. Otherwise the review is synced
+// against the approved commit, unless the branch has already moved past it.
+async function afterPush({ github, context, core, pullNumber, headSha, pushed, today = utcToday() }) {
+  const { owner, repo } = context.repo;
+  if (pushed) {
+    const reviews = await github.paginate(github.rest.pulls.listReviews, {
+      owner,
+      repo,
+      pull_number: pullNumber,
+      per_page: 100,
+    });
+    for (const r of activeReviews(reviews)) {
+      await github.rest.pulls.dismissReview({
+        owner,
+        repo,
+        pull_number: pullNumber,
+        review_id: r.id,
+        message: "date-published was updated on the branch.",
+      });
+    }
+    return "dismissed";
+  }
+  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: pullNumber });
+  if (pr.head.sha !== headSha) {
+    core.info(`PR #${pullNumber} moved past the approved commit; nothing to suggest.`);
+    return "moved";
+  }
+  core.warning(
+    `Could not push the date-published update to PR #${pullNumber}; suggesting it in a review.`
+  );
+  return syncReview({ github, context, core, pr, today });
+}
+
+// The daily pass: refreshes every open pull request that has an active
+// suggestion review.
+async function refreshSuggestions({ github, context, core, today = utcToday() }) {
+  const { owner, repo } = context.repo;
+  const pulls = await github.paginate(github.rest.pulls.list, {
+    owner,
+    repo,
+    state: "open",
+    per_page: 100,
+  });
+  for (const pr of pulls) {
+    const reviews = await github.paginate(github.rest.pulls.listReviews, {
+      owner,
+      repo,
+      pull_number: pr.number,
+      per_page: 100,
+    });
+    if (activeReviews(reviews).length === 0) continue;
+    await syncReview({ github, context, core, pr, today, reviews });
+  }
+}
+
+module.exports = {
+  MARKER,
+  utcToday,
+  newDevicePages,
+  findDatePublished,
+  rewriteDatePublished,
+  activeReviews,
+  reviewBody,
+  syncReview,
+  afterPush,
+  refreshSuggestions,
+};
