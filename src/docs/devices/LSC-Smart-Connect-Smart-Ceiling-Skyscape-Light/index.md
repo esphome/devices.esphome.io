@@ -5,15 +5,17 @@ type: light
 standard: eu
 board: bk72xx
 difficulty: 4
+project-url: https://www.action.com/pt-pt/p/3224757/plafond-lsc-smart-connect/
 ---
 
 ## Product Images
 
-![LSC Smart Connect Smart Ceiling Skyscape Light](image.png)
+![LSC Smart Connect Smart Ceiling Skyscape Light](image.png "LSC Smart Connect Smart Ceiling Skyscape Light")
 
 ## Product Description
 
-This is the LSC Smart Connect **Smart Ceiling Skyscape Light**, sold by Action. The packaging specifies:
+This is the LSC Smart Connect **Smart Ceiling Skyscape Light**, sold by Action as article **3224757**.
+The packaging specifies:
 
 - 20 W
 - 1600 lumen
@@ -97,6 +99,12 @@ and refine the ESPHome configuration.
 
 The final datapoint mappings and behaviour documented here were validated on the physical device through repeated
 flashing and functional testing.
+
+## References
+
+- [Action product page](https://www.action.com/pt-pt/p/3224757/plafond-lsc-smart-connect/)
+- [LibreTiny BK7238 Tuya T1 board and flashing guide](https://docs.libretiny.eu/boards/generic-bk7238-tuya/)
+- [LibreTiny ltchiptool flashing and dumping guide](https://docs.libretiny.eu/docs/flashing/tools/ltchiptool/)
 
 ## Configuration
 
