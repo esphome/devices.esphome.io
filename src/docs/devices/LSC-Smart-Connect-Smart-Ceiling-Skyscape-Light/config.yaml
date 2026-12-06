@@ -153,21 +153,53 @@ light:
     on_state:
       - lambda: |-
           static uint32_t last_effect = 0;
-          static uint32_t effect_started_at = 0;
+          static light::LightColorValues effect_start_values;
 
           uint32_t effect =
             id(ceiling_light).get_current_effect_index();
+          const auto &values =
+            id(ceiling_light).remote_values;
 
           if (effect != 0) {
             if (effect != last_effect) {
               last_effect = effect;
-              effect_started_at = millis();
+              effect_start_values = values;
               return;
             }
 
-            if ((millis() - effect_started_at) < 500) {
+            // The tested MCU leaves these normal light values unchanged while
+            // its built-in effects run. Ignore unchanged effect/MCU reports,
+            // but exit the effect as soon as a normal light value changes.
+            bool normal_values_changed =
+              values.get_color_mode() !=
+                effect_start_values.get_color_mode() ||
+              fabsf(
+                values.get_brightness() -
+                effect_start_values.get_brightness()
+              ) > 0.001f ||
+              fabsf(
+                values.get_color_brightness() -
+                effect_start_values.get_color_brightness()
+              ) > 0.001f ||
+              fabsf(
+                values.get_red() -
+                effect_start_values.get_red()
+              ) > 0.001f ||
+              fabsf(
+                values.get_green() -
+                effect_start_values.get_green()
+              ) > 0.001f ||
+              fabsf(
+                values.get_blue() -
+                effect_start_values.get_blue()
+              ) > 0.001f ||
+              fabsf(
+                values.get_color_temperature() -
+                effect_start_values.get_color_temperature()
+              ) > 0.1f;
+
+            if (!normal_values_changed)
               return;
-            }
 
             auto call = id(ceiling_light).turn_on();
             call.set_effect("None");
