@@ -1,0 +1,76 @@
+esphome:
+  name: sdc2-clock
+  friendly_name: SDC2 Clock
+
+esp32:
+  board: esp32-c2-devkitm-1
+  variant: esp32c2
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_XTAL_FREQ_26: y  # this board uses a 26 MHz crystal; Wi-Fi fails without it
+
+logger:
+
+wifi:
+  ap: {}
+
+captive_portal:
+
+binary_sensor:
+  - platform: gpio
+    name: "Button"
+    id: button
+    pin:
+      number: GPIO18  # "O" pad of the G V O pads on the back
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
+
+output:
+  - platform: ledc
+    pin: GPIO5
+    id: backlight_pwm
+    frequency: 1000Hz
+    inverted: true  # backlight is lit when GPIO5 is low
+
+light:
+  - platform: monochromatic
+    output: backlight_pwm
+    name: "Backlight"
+    id: backlight
+    restore_mode: ALWAYS_ON
+
+spi:
+  clk_pin: GPIO1
+  mosi_pin: GPIO2
+
+font:
+  - file: "gfonts://Roboto"
+    id: roboto
+    size: 28
+
+display:
+  - platform: mipi_spi
+    model: ST7789V
+    dc_pin: GPIO0
+    reset_pin: GPIO3
+    dimensions:
+      width: 240
+      height: 240
+      offset_width: 0
+      offset_height: 0
+    invert_colors: true
+    color_depth: 16
+    color_order: BGR
+    spi_mode: mode3
+    data_rate: 40MHz
+    buffer_size: 25%
+    lambda: |-
+      it.fill(Color(0, 0, 255));
+      it.print(120, 120, id(roboto), Color(255, 255, 255), TextAlign::CENTER, "Hello");
