@@ -37,8 +37,17 @@ const message = (entries: string, body = "Bump things\n\nBumps stuff.\n"): strin
 // The commits API response for a commit with the given message.
 const commit = (
   msg: unknown,
-  { login = "dependabot[bot]", verified = true }: { login?: string; verified?: boolean } = {},
-): string => JSON.stringify({ author: { login }, commit: { message: msg, verification: { verified } } });
+  {
+    login = "dependabot[bot]",
+    committer = "web-flow",
+    verified = true,
+  }: { login?: string; committer?: string; verified?: boolean } = {},
+): string =>
+  JSON.stringify({
+    author: { login },
+    committer: { login: committer },
+    commit: { message: msg, verification: { verified } },
+  });
 
 const ASTRO = `Bump astro from 7.4.12 to 7.4.13
 
@@ -82,6 +91,11 @@ test("a grouped update takes the largest level", () => {
 test("a commit not authored by dependabot is unknown", () => {
   const msg = message(dep("a", "version-update:semver-patch"));
   assert.equal(updateType(commit(msg, { login: "someone" })), UNKNOWN);
+});
+
+test("a verified commit with a human committer is unknown", () => {
+  const msg = message(dep("a", "version-update:semver-patch"));
+  assert.equal(updateType(commit(msg, { committer: "someone" })), UNKNOWN);
 });
 
 test("an unverified commit is unknown", () => {
