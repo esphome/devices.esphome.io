@@ -15,9 +15,11 @@ const {
   findDatePublished,
   rewriteDatePublished,
   activeReviews,
+  acceptedDates,
   reviewBody,
   syncReview,
   afterPush,
+  dismissIfApplied,
   refreshSuggestions,
 } = require("../.github/scripts/date-published.cjs");
 
@@ -244,7 +246,7 @@ test("syncReview dismisses active reviews when every page is on today", async ()
     dismissed.map((c) => c.args.review_id),
     [11, 12]
   );
-  assert.equal(dismissed[0].args.message, `date-published is on ${TODAY}.`);
+  assert.equal(dismissed[0].args.message, "date-published was updated.");
   assert.equal(dismissed[0].args.pull_number, 7);
   assert.equal(calls_of(calls, "createReview").length, 0);
   assert.deepEqual(infos, ["Dismissed the date-published review on PR #7."]);
@@ -533,6 +535,218 @@ test("afterPush defaults today to the current UTC date", async () => {
   assert.ok(calls_of(calls, "createReview")[0].args.body.includes(dateMarker(utcToday())));
 });
 
+// dismissIfApplied
+
+const addedA = [{ filename: pagePath("A"), status: "added" }];
+
+test("dismissIfApplied returns none without an active review and reads nothing", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(80, HEAD, TODAY, "DISMISSED"), { id: 81, state: "CHANGES_REQUESTED", body: "human" }],
+    files: addedA,
+    pages: { [pagePath("A")]: page(TODAY) },
+  });
+  const { core } = makeCore();
+  const result = await dismissIfApplied({ github, context, core, pr: prFor(HEAD), today: TODAY });
+  assert.equal(result, "none");
+  assert.equal(calls_of(calls, "paginate:reviews").length, 1);
+  assert.equal(calls_of(calls, "paginate:files").length, 0);
+  assert.equal(calls_of(calls, "getContent").length, 0);
+  assert.equal(calls_of(calls, "dismissReview").length, 0);
+});
+
+test("dismissIfApplied dismisses every active review once pages are on the suggested date", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(91, HEAD, "2026-12-06"), marked(92, HEAD, "2026-12-06")],
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-12-06") },
+  });
+  const { core, infos } = makeCore();
+  const result = await dismissIfApplied({ github, context, core, pr: prFor(HEAD), today: TODAY });
+  assert.equal(result, "dismissed");
+  assert.deepEqual(
+    calls_of(calls, "dismissReview").map((c) => c.args),
+    [91, 92].map((id) => ({
+      owner: "esphome",
+      repo: "esphome-devices",
+      pull_number: 7,
+      review_id: id,
+      message: "date-published was updated.",
+    }))
+  );
+  assert.deepEqual(infos, ["Dismissed the date-published review on PR #7."]);
+});
+
+test("dismissIfApplied accepts pages on today", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(93, HEAD, "2026-12-06")],
+    files: addedA,
+    pages: { [pagePath("A")]: page(TODAY) },
+  });
+  const { core } = makeCore();
+  assert.equal(await dismissIfApplied({ github, context, core, pr: prFor(HEAD), today: TODAY }), "dismissed");
+  assert.equal(calls_of(calls, "dismissReview").length, 1);
+});
+
+test("dismissIfApplied stays pending while any page is on an unaccepted date", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(94, HEAD, "2026-12-06")],
+    files: [
+      { filename: pagePath("A"), status: "added" },
+      { filename: pagePath("B"), status: "added" },
+    ],
+    pages: { [pagePath("A")]: page("2026-12-06"), [pagePath("B")]: page("2026-01-02") },
+  });
+  const { core, infos } = makeCore();
+  assert.equal(await dismissIfApplied({ github, context, core, pr: prFor(HEAD), today: TODAY }), "pending");
+  assert.equal(calls_of(calls, "dismissReview").length, 0);
+  assert.deepEqual(infos, ["PR #7 still needs its date-published suggestion."]);
+});
+
+test("dismissIfApplied only accepts today when a review has no date marker", async () => {
+  const noDate = { id: 95, state: "CHANGES_REQUESTED", commit_id: HEAD, body: MARKER };
+  const stale = makeGithub({ reviews: [noDate], files: addedA, pages: { [pagePath("A")]: page("2026-12-06") } });
+  const { core } = makeCore();
+  assert.equal(
+    await dismissIfApplied({ github: stale.github, context, core, pr: prFor(HEAD), today: TODAY }),
+    "pending"
+  );
+  const fresh = makeGithub({ reviews: [noDate], files: addedA, pages: { [pagePath("A")]: page(TODAY) } });
+  assert.equal(
+    await dismissIfApplied({ github: fresh.github, context, core, pr: prFor(HEAD), today: TODAY }),
+    "dismissed"
+  );
+  assert.deepEqual(
+    calls_of(fresh.calls, "dismissReview").map((c) => c.args.review_id),
+    [95]
+  );
+});
+
+test("dismissIfApplied stays pending when no new page can be read", async () => {
+  const gone = makeGithub({ reviews: [marked(96, HEAD, TODAY)], files: addedA, pages: {} });
+  const { core, warnings } = makeCore();
+  assert.equal(await dismissIfApplied({ github: gone.github, context, core, pr: prFor(HEAD), today: TODAY }), "pending");
+  assert.equal(warnings.length, 1);
+  assert.equal(calls_of(gone.calls, "dismissReview").length, 0);
+
+  const noField = makeGithub({
+    reviews: [marked(97, HEAD, TODAY)],
+    files: addedA,
+    pages: { [pagePath("A")]: "---\ntitle: A\n---\n" },
+  });
+  assert.equal(
+    await dismissIfApplied({ github: noField.github, context, core, pr: prFor(HEAD), today: TODAY }),
+    "pending"
+  );
+
+  const noPages = makeGithub({ reviews: [marked(98, HEAD, TODAY)], files: [] });
+  assert.equal(
+    await dismissIfApplied({ github: noPages.github, context, core, pr: prFor(HEAD), today: TODAY }),
+    "pending"
+  );
+});
+
+test("dismissIfApplied accepts the date of any active review", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(101, HEAD, "2026-12-05"), marked(102, HEAD, "2026-12-06")],
+    files: [
+      { filename: pagePath("A"), status: "added" },
+      { filename: pagePath("B"), status: "added" },
+    ],
+    pages: { [pagePath("A")]: page("2026-12-05"), [pagePath("B")]: page("2026-12-06") },
+  });
+  const { core } = makeCore();
+  assert.equal(await dismissIfApplied({ github, context, core, pr: prFor(HEAD), today: TODAY }), "dismissed");
+  assert.deepEqual(
+    calls_of(calls, "dismissReview").map((c) => c.args.review_id),
+    [101, 102]
+  );
+});
+
+test("dismissIfApplied defaults today to the current UTC date", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(103, HEAD, "2000-01-01")],
+    files: addedA,
+    pages: { [pagePath("A")]: page(utcToday()) },
+  });
+  const { core } = makeCore();
+  assert.equal(await dismissIfApplied({ github, context, core, pr: prFor(HEAD) }), "dismissed");
+  assert.equal(calls_of(calls, "dismissReview").length, 1);
+});
+
+// acceptedDates
+
+test("acceptedDates collects today and every marker date, ignoring non-marker reviews", () => {
+  const reviews = [
+    marked(1, HEAD, "2026-12-05", "DISMISSED"),
+    marked(2, HEAD, "2026-12-06"),
+    { id: 3, state: "CHANGES_REQUESTED", body: dateMarker("2026-11-01") }, // no MARKER
+    { id: 4, state: "COMMENTED", body: null },
+    { id: 5, state: "COMMENTED", body: MARKER }, // MARKER but no date
+  ];
+  assert.deepEqual([...acceptedDates(reviews, TODAY)].sort(), ["2026-12-05", "2026-12-06", TODAY]);
+});
+
+// previously suggested dates
+
+test("syncReview treats a page on a dismissed suggestion's date as fine", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(111, HEAD, "2026-12-06", "DISMISSED")],
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-12-06") },
+  });
+  const { core } = makeCore();
+  assert.equal(await syncReview({ github, context, core, pr: prFor(HEAD), today: TODAY }), "dismissed");
+  assert.equal(calls_of(calls, "createReview").length, 0);
+  assert.equal(calls_of(calls, "dismissReview").length, 0);
+});
+
+test("syncReview still suggests for a date that was never suggested", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(112, HEAD, "2026-12-06", "DISMISSED")],
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-01-02") },
+  });
+  const { core } = makeCore();
+  assert.equal(await syncReview({ github, context, core, pr: prFor(HEAD), today: TODAY }), "posted");
+  assert.equal(calls_of(calls, "createReview").length, 1);
+});
+
+test("refreshSuggestions dismisses a stale review whose page is on a previously suggested date", async () => {
+  const { github, calls } = makeGithub({
+    pulls: [prFor("sha2", 2)],
+    reviews: [marked(121, "sha2", "2026-12-06")],
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-12-06") },
+  });
+  const { core } = makeCore();
+  await refreshSuggestions({ github, context, core, today: TODAY });
+  assert.equal(calls_of(calls, "createReview").length, 0);
+  const dismissed = calls_of(calls, "dismissReview");
+  assert.deepEqual(dismissed.map((c) => c.args.review_id), [121]);
+  assert.equal(dismissed[0].args.message, "date-published was updated.");
+});
+
+test("afterPush suggests nothing when pages are on a dismissed suggestion's date", async () => {
+  const { github, calls } = makeGithub({
+    headSha: HEAD,
+    reviews: [marked(131, HEAD, "2026-12-06", "DISMISSED")],
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-12-06") },
+  });
+  const { core } = makeCore();
+  const result = await afterPush({
+    github,
+    context,
+    core,
+    pullNumber: 9,
+    headSha: HEAD,
+    pushed: false,
+    today: TODAY,
+  });
+  assert.equal(result, "dismissed");
+  assert.equal(calls_of(calls, "createReview").length, 0);
+});
+
 // refreshSuggestions
 
 test("refreshSuggestions only syncs PRs that have an active marker review", async () => {
@@ -572,7 +786,7 @@ test("refreshSuggestions defaults today to the current UTC date", async () => {
     pulls: [prFor("sha2", 2)],
     reviews: [marked(71, "sha2", "2000-01-01")],
     files: [{ filename: pagePath("A"), status: "added" }],
-    pages: { [pagePath("A")]: page("2000-01-01") },
+    pages: { [pagePath("A")]: page("1999-01-01") },
   });
   const { core } = makeCore();
   await refreshSuggestions({ github, context, core });

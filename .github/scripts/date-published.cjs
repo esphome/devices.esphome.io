@@ -7,8 +7,9 @@
 // turned off "Allow edits by maintainers"), it falls back to an esphome[bot]
 // REQUEST_CHANGES review carrying a one-click suggestion per page instead.
 // refresh-date-published.yml re-runs syncReview just after midnight UTC every
-// day, so an unapplied suggestion always carries the current date, and dismisses
-// the review once every page is on today's date.
+// day, so an unapplied suggestion always carries the current date, and after
+// every push to a pull request it dismisses the review once the suggestion has
+// been applied.
 //
 // Exported so it can be linted (`node --check`) and unit-tested with a mocked
 // GitHub client.
@@ -17,6 +18,7 @@
 // date a review suggests, so an up-to-date review is left alone.
 const MARKER = "<!-- date-published-suggestion -->";
 const dateMarker = (date) => `<!-- date-published: ${date} -->`;
+const DATE_MARKER_PATTERN = /<!-- date-published: (\d{4}-\d{2}-\d{2}) -->/;
 
 const PAGE_PATTERN = /^src\/docs\/devices\/[^/]+\/index\.md$/;
 const LINE_PATTERN = /^(date-published:[ \t]*)(\S*).*$/;
@@ -65,6 +67,19 @@ function activeReviews(reviews) {
   );
 }
 
+// The dates a page may carry without needing a (new) suggestion: today, and
+// every date any of our reviews on the pull request ever suggested, active or
+// dismissed. Once the author has applied a suggestion, keeping the PR's date
+// current is up to the maintainers, so it is never suggested again.
+function acceptedDates(reviews, today) {
+  const accepted = new Set([today]);
+  for (const r of reviews) {
+    const match = r.body && r.body.includes(MARKER) && r.body.match(DATE_MARKER_PATTERN);
+    if (match) accepted.add(match[1]);
+  }
+  return accepted;
+}
+
 function reviewBody(today) {
   return [
     MARKER,
@@ -98,19 +113,17 @@ async function readHeadFile({ github, pr, path }) {
   }
 }
 
-// Brings our suggestion review on `pr` in line with its pages at the head
-// commit: dismisses it when every new page is on `today`, leaves an
-// up-to-date one alone, and otherwise replaces it with a fresh review.
-async function syncReview({ github, context, core, pr, today, reviews }) {
+// The date-published line of each device page `pr` adds, read at its head
+// commit. Pages without one are skipped with a warning.
+async function readNewPages({ github, context, core, pr, today }) {
   const { owner, repo } = context.repo;
-  const common = { owner, repo, pull_number: pr.number };
-  const allReviews =
-    reviews ||
-    (await github.paginate(github.rest.pulls.listReviews, { ...common, per_page: 100 }));
-  const active = activeReviews(allReviews);
-
-  const files = await github.paginate(github.rest.pulls.listFiles, { ...common, per_page: 100 });
-  const comments = [];
+  const files = await github.paginate(github.rest.pulls.listFiles, {
+    owner,
+    repo,
+    pull_number: pr.number,
+    per_page: 100,
+  });
+  const pages = [];
   for (const path of newDevicePages(files)) {
     const text = await readHeadFile({ github, pr, path });
     const found = text === null ? null : findDatePublished(text, today);
@@ -118,7 +131,27 @@ async function syncReview({ github, context, core, pr, today, reviews }) {
       core.warning(`No date-published field in ${path} at ${pr.head.sha}`);
       continue;
     }
-    if (found.value === today) continue;
+    pages.push({ path, found });
+  }
+  return pages;
+}
+
+// Brings our suggestion review on `pr` in line with its pages at the head
+// commit: dismisses it when every new page is on `today` or on a date we
+// already suggested, leaves an up-to-date one alone, and otherwise replaces
+// it with a fresh review.
+async function syncReview({ github, context, core, pr, today, reviews }) {
+  const { owner, repo } = context.repo;
+  const common = { owner, repo, pull_number: pr.number };
+  const allReviews =
+    reviews ||
+    (await github.paginate(github.rest.pulls.listReviews, { ...common, per_page: 100 }));
+  const active = activeReviews(allReviews);
+  const accepted = acceptedDates(allReviews, today);
+
+  const comments = [];
+  for (const { path, found } of await readNewPages({ github, context, core, pr, today })) {
+    if (accepted.has(found.value)) continue;
     comments.push({
       path,
       line: found.line,
@@ -134,7 +167,7 @@ async function syncReview({ github, context, core, pr, today, reviews }) {
   };
 
   if (comments.length === 0) {
-    await dismiss(active, `date-published is on ${today}.`);
+    await dismiss(active, "date-published was updated.");
     if (active.length) core.info(`Dismissed the date-published review on PR #${pr.number}.`);
     return "dismissed";
   }
@@ -197,6 +230,39 @@ async function afterPush({ github, context, core, pullNumber, headSha, pushed, t
   return syncReview({ github, context, core, pr, today });
 }
 
+// Runs after every push to a pull request. Once the suggestion has been
+// applied (every new page is on a date one of our reviews suggested, or on
+// today), the review is dismissed so it no longer blocks the PR. A push
+// that leaves the date stale changes nothing; the daily pass refreshes it.
+async function dismissIfApplied({ github, context, core, pr, today = utcToday() }) {
+  const { owner, repo } = context.repo;
+  const reviews = await github.paginate(github.rest.pulls.listReviews, {
+    owner,
+    repo,
+    pull_number: pr.number,
+    per_page: 100,
+  });
+  const active = activeReviews(reviews);
+  if (active.length === 0) return "none";
+  const accepted = acceptedDates(reviews, today);
+  const pages = await readNewPages({ github, context, core, pr, today });
+  if (pages.length === 0 || pages.some(({ found }) => !accepted.has(found.value))) {
+    core.info(`PR #${pr.number} still needs its date-published suggestion.`);
+    return "pending";
+  }
+  for (const r of active) {
+    await github.rest.pulls.dismissReview({
+      owner,
+      repo,
+      pull_number: pr.number,
+      review_id: r.id,
+      message: "date-published was updated.",
+    });
+  }
+  core.info(`Dismissed the date-published review on PR #${pr.number}.`);
+  return "dismissed";
+}
+
 // The daily pass: refreshes every open pull request that has an active
 // suggestion review.
 async function refreshSuggestions({ github, context, core, today = utcToday() }) {
@@ -226,8 +292,10 @@ module.exports = {
   findDatePublished,
   rewriteDatePublished,
   activeReviews,
+  acceptedDates,
   reviewBody,
   syncReview,
   afterPush,
+  dismissIfApplied,
   refreshSuggestions,
 };
