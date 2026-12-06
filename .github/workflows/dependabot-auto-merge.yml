@@ -18,8 +18,8 @@ on: pull_request
 
 permissions: {}
 
-# One run per PR at a time, newest head wins, so a slow run for an old head
-# can't disable or enable auto-merge after a newer head's run.
+# One run per PR at a time: a newer head cancels the run for an older one, so
+# a slow run can't enable auto-merge after a newer head arrives.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -93,19 +93,15 @@ jobs:
       pull-requests: write  # disabling auto-merge edits the pull request
     steps:
       - name: Disable auto-merge if it is enabled
-        # A newer head gets its own run, which decides for that head.
+        # Fails closed: this also runs for a stale head (a rerun can cancel the
+        # current head's run), so a classified head may need a manual merge.
         run: |
-          state=$(gh pr view "$PR_URL" --json autoMergeRequest,headRefOid \
-            --jq '"\(.headRefOid) \(.autoMergeRequest != null)"')
-          read -r head enabled <<< "$state"
-          if [ "$head" != "$HEAD_SHA" ]; then
-            echo "The head moved to $head; leaving auto-merge to that head's run."
-          elif [ "$enabled" = true ]; then
+          enabled=$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')
+          if [ "$enabled" = true ]; then
             gh pr merge --disable-auto "$PR_URL"
           else
             echo "Auto-merge is not enabled."
           fi
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
