@@ -35,7 +35,7 @@ jobs:
     # GitHub App token so the labels, reviews, comments and closures come from
     # esphome[bot] instead of github-actions[bot].
     # yamllint disable-line rule:line-length
-    uses: esphome/workflows/.github/workflows/stale.yml@886af25315702719568e5190091c1abbfbfaadb1  # 2026.12.1
+    uses: esphome/workflows/.github/workflows/stale.yml@fa064249e84b22cd52372814b64fdcfad00f6188  # 2026.12.2
     secrets:
       ESPHOME_GITHUB_APP_PRIVATE_KEY: ${{ secrets.ESPHOME_GITHUB_APP_PRIVATE_KEY }}
     with:
