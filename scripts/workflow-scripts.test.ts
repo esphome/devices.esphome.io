@@ -1128,6 +1128,28 @@ test("promote: a head that moves while waiting for mergeability is left alone", 
   assert.equal(calls.filter((c) => c.method === "removeLabel").length, 0);
 });
 
+test("promote: a PR that loses made-for-esphome while waiting is left alone", async () => {
+  withPrNumber("42");
+  const { sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE], { mergeable: null }), makePr([], { mergeable: true })],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+});
+
+test("promote: a pending label added while waiting is not added again", async () => {
+  withPrNumber("42");
+  const { sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE], { mergeable: null }), makePr([MFE, PENDING], { mergeable: true })],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+});
+
 test("promote: failing checks do not wait for unknown mergeability", async () => {
   withPrNumber("42");
   const { waits, sleep } = fakeSleep();

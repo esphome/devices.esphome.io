@@ -78,6 +78,17 @@ module.exports = async ({ github, context, core, sleep = defaultSleep }) => {
   });
 };
 
+const labelNames = (pr) => (pr.labels || []).map((label) => label.name);
+
+// Why `pr` is not one to promote or demote, or null when it is.
+function skipReason(pr, headSha) {
+  // The run vouches for one commit; a newer push gets its own run.
+  if (pr.head.sha !== headSha) return "moved past the run's commit";
+  if (pr.state !== "open") return `is ${pr.state}`;
+  if (!labelNames(pr).includes(MFE_LABEL)) return "is not made-for-esphome";
+  return null;
+}
+
 // Promotes or demotes one PR from its current head check runs. With `headSha`,
 // a PR whose head has moved past that commit is left alone. `onMarkedReady`
 // gets the number of a PR just marked ready that wants a Copilot review,
@@ -89,19 +100,9 @@ async function promote({ github, core, owner, repo, prNumber, headSha, sleep, on
     repo,
     pull_number: prNumber,
   });
-  // The run vouches for one commit; a newer push gets its own run.
-  if (headSha && pr.head.sha !== headSha) {
-    core.info(`PR #${prNumber} moved past the run's commit; nothing to do.`);
-    return;
-  }
-  if (pr.state !== "open") {
-    core.info(`PR #${prNumber} is ${pr.state}; nothing to do.`);
-    return;
-  }
-
-  const labels = (pr.labels || []).map((label) => label.name);
-  if (!labels.includes(MFE_LABEL)) {
-    core.info(`PR #${prNumber} is not made-for-esphome; nothing to do.`);
+  let skip = skipReason(pr, headSha);
+  if (skip) {
+    core.info(`PR #${prNumber} ${skip}; nothing to do.`);
     return;
   }
 
@@ -136,8 +137,10 @@ async function promote({ github, core, owner, repo, prNumber, headSha, sleep, on
     await sleep(MERGEABLE_RETRY_MS);
     ({ data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber }));
   }
-  if (pr.head.sha !== headSha) {
-    core.info(`PR #${prNumber} moved past the run's commit; nothing to do.`);
+  // Waiting gave the PR time to change: decide on what it is now.
+  skip = skipReason(pr, headSha);
+  if (skip) {
+    core.info(`PR #${prNumber} ${skip}; nothing to do.`);
     return;
   }
   if (checksGreen && pr.mergeable === null) {
@@ -146,7 +149,7 @@ async function promote({ github, core, owner, repo, prNumber, headSha, sleep, on
   }
   const conflicting = pr.mergeable === false;
   const green = checksGreen && !conflicting;
-  const hasPending = labels.includes(PENDING_LABEL);
+  const hasPending = labelNames(pr).includes(PENDING_LABEL);
 
   if (!green) {
     // The failing review posts its own REQUEST_CHANGES review; all that is
