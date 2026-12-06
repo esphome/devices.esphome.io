@@ -47,7 +47,8 @@ Run `validate-devices` and `lint-frontmatter` before pushing any change under `s
 - Keep `.github/PULL_REQUEST_TEMPLATE.md` intact (it says "DO NOT DELETE ANYTHING"). Tick the one matching
   "Type of changes" box and the checklist items that apply; a bot labels the PR from those boxes.
 - `stale.yml`, on every push to `main` and every 3 hours, gives a PR that can't merge into `main` the `has-conflicts` label
-  and a request-changes review from esphome[bot], both removed once main is merged or rebased in. A PR whose
+  and a request-changes review from esphome[bot], both removed once main is merged or rebased in, and takes
+  `made-for-esphome-pending` off a Made for ESPHome PR until its next CI or review run promotes it again. A PR whose
   conflicts stay unresolved for 30 days is marked stale; issues and PRs with no activity for 90 days are too.
   Either is closed 7 days later unless it gets activity (for conflicts, a merge of main). The `not-stale` label
   exempts an item.

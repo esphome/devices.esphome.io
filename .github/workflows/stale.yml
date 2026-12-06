@@ -3,7 +3,8 @@ name: Stale
 # Marks inactive issues and pull requests stale and closes them, and keeps the
 # `has-conflicts` label (with a request-changes review) on pull requests that
 # don't merge cleanly into main. The logic lives in the shared esphome/workflows
-# stale.yml; this file only sets the schedule and the messages.
+# stale.yml; this file sets the schedule and the messages, then takes Made for
+# ESPHome PRs that now have conflicts out of the review queue.
 #
 # Conflicts are rechecked on every push to main (a merge can create or clear a
 # conflict in a PR nobody touched) and every 3 hours. The schedule covers what
@@ -24,7 +25,7 @@ on:
   workflow_dispatch:
 
 # The reusable workflow authenticates as the ESPHome GitHub App, so GITHUB_TOKEN
-# needs no permissions at all.
+# needs no permissions there; the demote job grants its own.
 permissions: {}
 
 jobs:
@@ -79,3 +80,30 @@ jobs:
 
         If the issue is still relevant, please leave a comment to keep it
         open. Thank you for your contribution!
+
+  demote:
+    name: Demote conflicting Made for ESPHome PRs
+    needs: stale
+    # Same condition as the live (not dry-run) stale pass
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # to check out the script below
+      issues: write  # labels are an issues-level resource
+    steps:
+      # Checks out this repository's main (trusted) only to load the script;
+      # the job never runs pull request code.
+      - name: Checkout scripts
+        uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            .github/scripts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Remove the pending label from PRs with merge conflicts
+        uses: actions/github-script@v9.0.0
+        with:
+          script: |
+            const script = require('./.github/scripts/mfe-conflict-demote.cjs');
+            await script({ github, context, core });
