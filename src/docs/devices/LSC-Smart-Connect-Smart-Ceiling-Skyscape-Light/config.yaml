@@ -209,11 +209,11 @@ light:
 
           last_effect = 0;
 
-          if (!id(ceiling_light).current_values.is_on())
+          // Use the requested state, not the intermediate transition values.
+          if (!values.is_on())
             return;
 
-          auto mode =
-            id(ceiling_light).current_values.get_color_mode();
+          auto mode = values.get_color_mode();
 
           if (mode == light::ColorMode::RGB) {
             id(tuya_mcu).set_boolean_datapoint_value(54, true);
