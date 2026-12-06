@@ -1,6 +1,6 @@
 ---
 title: Apollo NFC-1 NFC Reader, Writer, and Emulator
-date-published: 2026-11-25
+date-published: 2026-12-07
 type: misc
 standard: global
 board: esp32
