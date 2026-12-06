@@ -82,7 +82,8 @@ standard: uk, us
 
 - Required: `title`, `date-published`, `type`, `standard`.
 - `date-published`: `YYYY-MM-DD` with a zero-padded month and day (`2025-07-04`); an optional
-  `HH:MM:SS +/-TTTT` may follow. It must be a valid date and must not be in the future.
+  `HH:MM:SS +/-TTTT` may follow. It must be a valid date that has already started somewhere in the world (the
+  check allows up to UTC+14), so a contributor's local date is fine.
 - `type`: one of `dimmer`, `light`, `misc`, `plug`, `relay`, `sensor`, `switch`.
 - `standard`: one or more of `au`, `br`, `eu`, `global`, `in`, `uk`, `us`.
 - `board` (optional, needed to appear on the Boards page): one or more of `bk72xx`, `esp32`, `esp8266`,
