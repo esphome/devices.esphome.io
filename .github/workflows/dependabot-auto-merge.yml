@@ -12,10 +12,17 @@ name: Dependabot auto-merge
 # The workflow comes from the PR merge commit, so it runs no action a bump
 # could propose; the classifier is fetched from the default branch instead,
 # and reads the update-type Dependabot writes into its verified head commit.
+# A head that is not classified minor or patch has auto-merge turned off.
 
 on: pull_request
 
 permissions: {}
+
+# One run per PR at a time: a newer head cancels the run for an older one, so
+# a slow run can't enable auto-merge after a newer head arrives.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   classify:
@@ -63,4 +70,38 @@ jobs:
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Auto-merge survives a later push by someone with write access, and that
+  # push's run skips `classify`. Turn auto-merge off for any head that was not
+  # classified as minor or patch, so only classified heads can merge.
+  disarm:
+    name: Disable auto-merge for an unclassified head
+    runs-on: ubuntu-latest
+    needs: classify
+    if: >-
+      !cancelled()
+      && github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.repository == github.event.pull_request.head.repo.full_name
+      && !(
+        needs.classify.result == 'success'
+        && (needs.classify.outputs.update-type == 'minor'
+          || needs.classify.outputs.update-type == 'patch')
+      )
+    permissions:
+      contents: write  # gh pr merge --disable-auto needs write on the repo contents
+      pull-requests: write  # disabling auto-merge edits the pull request
+    steps:
+      - name: Disable auto-merge if it is enabled
+        # Fails closed: this also runs for a stale head (a rerun can cancel the
+        # current head's run), so a classified head may need a manual merge.
+        run: |
+          enabled=$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')
+          if [ "$enabled" = true ]; then
+            gh pr merge --disable-auto "$PR_URL"
+          else
+            echo "Auto-merge is not enabled."
+          fi
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

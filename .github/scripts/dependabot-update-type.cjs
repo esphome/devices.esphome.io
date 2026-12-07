@@ -3,9 +3,9 @@
 // metadata dependabot/fetch-metadata reads, so the auto-merge workflow needs
 // no third-party action to decide. Reads the JSON of
 // GET /repos/{owner}/{repo}/commits/{sha} on stdin. The commit must be
-// authored by dependabot[bot] and carry a verified signature, so a message
-// written by anyone else is never trusted. The largest level across all
-// updated dependencies wins.
+// authored by dependabot[bot] and committed and signed by GitHub (web-flow),
+// with a verified signature, so a message written by anyone else is never
+// trusted. The largest level across all updated dependencies wins.
 //
 // Prints `patch`, `minor`, `major` or `unknown` (the commit isn't a verified
 // Dependabot commit, has no metadata block, or a dependency has no
@@ -30,6 +30,9 @@ function updateType(commitJson) {
   const message = commit?.commit?.message;
   if (
     commit?.author?.login !== "dependabot[bot]" ||
+    // The signature belongs to the committer, so the verified committer must be
+    // GitHub itself (web-flow), which signs the commits Dependabot pushes.
+    commit?.committer?.login !== "web-flow" ||
     commit?.commit?.verification?.verified !== true ||
     typeof message !== "string"
   ) {
