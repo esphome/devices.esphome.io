@@ -135,10 +135,12 @@ const pagePath = (n: string) => `src/docs/devices/${n}/index.md`;
 const page = (date: string, eol = "\n") =>
   ["---", "title: Dev", `date-published: ${date}`, "type: plug", "---", "", "# Dev", ""].join(eol);
 
-const marked = (id: number, sha: string, date: string, state = "CHANGES_REQUESTED") => ({
+const BOT = { login: "esphome[bot]", type: "Bot" };
+const marked = (id: number, sha: string, date: string, state = "CHANGES_REQUESTED", user: unknown = BOT) => ({
   id,
   state,
   commit_id: sha,
+  user,
   body: `${MARKER}\n${dateMarker(date)}\nbody`,
 });
 
@@ -236,6 +238,11 @@ test("activeReviews keeps only our unresolved reviews", () => {
     { id: 4, state: "CHANGES_REQUESTED", body: "someone else's review" },
     { id: 5, state: "CHANGES_REQUESTED", body: null },
     { id: 6, state: "CHANGES_REQUESTED", body: "" },
+    { id: 7, state: "CHANGES_REQUESTED", user: BOT, body: null }, // ours, no marker
+    marked(8, HEAD, TODAY, "CHANGES_REQUESTED", { login: "maintainer", type: "User" }), // copied markers
+    marked(9, HEAD, TODAY, "CHANGES_REQUESTED", { login: "other[bot]", type: "Bot" }), // another bot
+    marked(10, HEAD, TODAY, "CHANGES_REQUESTED", { login: "esphome[bot]", type: "User" }), // not a bot account
+    marked(11, HEAD, TODAY, "CHANGES_REQUESTED", null), // deleted account
   ];
   assert.deepEqual(activeReviews(reviews), [ours]);
 });
@@ -733,7 +740,7 @@ test("dismissIfApplied stays pending while any page is on an unaccepted date", a
 });
 
 test("dismissIfApplied only accepts today when a review has no date marker", async () => {
-  const noDate = { id: 95, state: "CHANGES_REQUESTED", commit_id: HEAD, body: MARKER };
+  const noDate = { id: 95, state: "CHANGES_REQUESTED", commit_id: HEAD, user: BOT, body: MARKER };
   const stale = makeGithub({ reviews: [noDate], files: addedA, pages: { [pagePath("A")]: page("2026-12-06") } });
   const { core } = makeCore();
   assert.equal(
@@ -811,9 +818,24 @@ test("acceptedDates collects today and every marker date, ignoring non-marker re
     marked(2, HEAD, "2026-12-06"),
     { id: 3, state: "CHANGES_REQUESTED", body: dateMarker("2026-11-01") }, // no MARKER
     { id: 4, state: "COMMENTED", body: null },
-    { id: 5, state: "COMMENTED", body: MARKER }, // MARKER but no date
+    { id: 5, state: "COMMENTED", user: BOT, body: MARKER }, // MARKER but no date
+    marked(6, HEAD, "2026-10-01", "COMMENTED", { login: "contributor", type: "User" }), // copied markers
   ];
   assert.deepEqual([...acceptedDates(reviews, TODAY)].sort(), ["2026-12-05", "2026-12-06", TODAY]);
+});
+
+test("dismissIfApplied ignores a contributor review that copies our markers", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [
+      marked(121, HEAD, "2026-12-05"),
+      marked(122, HEAD, "2026-01-02", "COMMENTED", { login: "contributor", type: "User" }),
+    ],
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-01-02") },
+  });
+  const { core } = makeCore();
+  assert.equal(await dismissIfApplied({ github, context, core, pr: prFor(HEAD), today: TODAY }), "pending");
+  assert.equal(calls_of(calls, "dismissReview").length, 0);
 });
 
 // previously suggested dates

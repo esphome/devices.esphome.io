@@ -60,11 +60,23 @@ function rewriteDatePublished(text, today) {
   return lines.join("\n");
 }
 
+// The account our reviews are posted as. The markers are public, so a review
+// only counts as ours when esphome[bot] wrote it; anyone could copy them.
+const BOT_LOGIN = "esphome[bot]";
+
+// Whether esphome[bot] wrote `review` and it carries our marker.
+function isOurs(review) {
+  return (
+    review.user?.login === BOT_LOGIN &&
+    review.user.type === "Bot" &&
+    Boolean(review.body) &&
+    review.body.includes(MARKER)
+  );
+}
+
 // Our reviews that still request changes. listReviews returns them oldest-first.
 function activeReviews(reviews) {
-  return reviews.filter(
-    (r) => r.state === "CHANGES_REQUESTED" && r.body && r.body.includes(MARKER)
-  );
+  return reviews.filter((r) => r.state === "CHANGES_REQUESTED" && isOurs(r));
 }
 
 // The dates a page may carry without needing a (new) suggestion: today, and
@@ -74,7 +86,7 @@ function activeReviews(reviews) {
 function acceptedDates(reviews, today) {
   const accepted = new Set([today]);
   for (const r of reviews) {
-    const match = r.body && r.body.includes(MARKER) && r.body.match(DATE_MARKER_PATTERN);
+    const match = isOurs(r) && r.body.match(DATE_MARKER_PATTERN);
     if (match) accepted.add(match[1]);
   }
   return accepted;
