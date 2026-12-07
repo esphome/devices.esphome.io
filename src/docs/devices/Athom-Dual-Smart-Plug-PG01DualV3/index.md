@@ -1,6 +1,6 @@
 ---
 title: Athom Dual Smart Plug EU V3 (PG01DualV3)
-date-published: 2026-12-02 00:00:00 +0800
+date-published: 2026-12-07
 type: plug
 standard: eu
 board: esp32
