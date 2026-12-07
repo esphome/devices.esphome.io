@@ -46,9 +46,12 @@ Run `validate-devices` and `lint-frontmatter` before pushing any change under `s
   conforming title from the PR's device folder and frontmatter `title`. A bad title alone doesn't block a merge.
 - Keep `.github/PULL_REQUEST_TEMPLATE.md` intact (it says "DO NOT DELETE ANYTHING"). Tick the one matching
   "Type of changes" box and the checklist items that apply; a bot labels the PR from those boxes.
-- A PR that can't merge into `main` gets the `has-conflicts` label and a failing "Merge conflicts" check run on its
-  head commit until main is merged or rebased in; a clean PR gets a passing one. Every merge to `main` rechecks
-  all open PRs and updates both.
+- `stale.yml`, on every push to `main` and every 3 hours, gives a PR that can't merge into `main` the `has-conflicts` label
+  and a request-changes review from esphome[bot], both removed once main is merged or rebased in, and takes
+  `made-for-esphome-pending` off a Made for ESPHome PR until its next CI or review run promotes it again. A PR whose
+  conflicts stay unresolved for 30 days is marked stale; issues and PRs with no activity for 90 days are too.
+  Either is closed 7 days later unless it gets activity (for conflicts, a merge of main). The `not-stale` label
+  exempts an item.
 - Copilot reviews a ready PR when it opens, on every push, and when a draft is marked ready for review, either by
   the author or by the Made for ESPHome promotion (the review drafter often drafts a PR before that first review
   starts). The workflows request it as esphome-review-bot, an account with a Copilot seat, so contributors without
@@ -79,7 +82,8 @@ standard: uk, us
 
 - Required: `title`, `date-published`, `type`, `standard`.
 - `date-published`: `YYYY-MM-DD` with a zero-padded month and day (`2025-07-04`); an optional
-  `HH:MM:SS +/-TTTT` may follow. It must be a valid date and must not be in the future.
+  `HH:MM:SS +/-TTTT` may follow. It must be a valid date that has already started somewhere in the world (the
+  check allows up to UTC+14), so a contributor's local date is fine.
 - `type`: one of `dimmer`, `light`, `misc`, `plug`, `relay`, `sensor`, `switch`.
 - `standard`: one or more of `au`, `br`, `eu`, `global`, `in`, `uk`, `us`.
 - `board` (optional, needed to appear on the Boards page): one or more of `bk72xx`, `esp32`, `esp8266`,
