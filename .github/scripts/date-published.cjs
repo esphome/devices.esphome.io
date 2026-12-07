@@ -240,11 +240,15 @@ async function commitDateUpdate({ github, context, core, pr, today }) {
 // date in a review (or dismisses ours when nothing needs changing).
 async function updateOnApproval({ github, context, core, pullNumber, headSha, today = utcToday() }) {
   const { owner, repo } = context.repo;
-  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: pullNumber });
-  if (pr.head.sha !== headSha) {
+  // The pull request, or null once its head has moved past the approved commit.
+  const approvedPr = async () => {
+    const { data } = await github.rest.pulls.get({ owner, repo, pull_number: pullNumber });
+    if (data.head.sha === headSha) return data;
     core.info(`PR #${pullNumber} moved past the approved commit; nothing to do.`);
-    return "moved";
-  }
+    return null;
+  };
+  const pr = await approvedPr();
+  if (!pr) return "moved";
   let pushed = [];
   try {
     pushed = pr.head.repo ? await commitDateUpdate({ github, context, core, pr, today }) : [];
@@ -254,7 +258,14 @@ async function updateOnApproval({ github, context, core, pullNumber, headSha, to
         "suggesting it in a review."
     );
   }
-  if (pushed.length === 0) return syncReview({ github, context, core, pr, today });
+  if (pushed.length === 0) {
+    // A push during the attempt makes expectedHeadOid refuse the commit. Don't
+    // then suggest against the old head: that push's own run may already have
+    // finished, which would leave the stale review blocking the PR.
+    const current = await approvedPr();
+    if (!current) return "moved";
+    return syncReview({ github, context, core, pr: current, today });
+  }
   const reviews = await github.paginate(github.rest.pulls.listReviews, {
     owner,
     repo,

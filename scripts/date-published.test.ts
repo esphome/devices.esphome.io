@@ -38,6 +38,7 @@ interface Opts {
   pages?: Record<string, any>; // path -> content string, or { content, encoding }
   contentError?: number; // status thrown for every getContent
   headSha?: string; // pulls.get head sha
+  headShas?: string[]; // pulls.get head sha per call (overrides headSha)
   headRepo?: unknown; // pulls.get head repo (null for a deleted fork)
   graphqlError?: Error; // thrown by every graphql call
   createReviewError?: Error; // thrown by createReview
@@ -70,7 +71,9 @@ function makeGithub(opts: Opts = {}) {
         list,
         get: async (args: any) => {
           calls.push({ method: "get", args });
-          return { data: prFor(opts.headSha ?? HEAD, 7, "headRepo" in opts ? opts.headRepo : undefined) };
+          const n = calls.filter((c) => c.method === "get").length - 1;
+          const sha = opts.headShas ? opts.headShas[n] : opts.headSha;
+          return { data: prFor(sha ?? HEAD, 7, "headRepo" in opts ? opts.headRepo : undefined) };
         },
         dismissReview: async (args: any) => {
           calls.push({ method: "dismissReview", args });
@@ -563,6 +566,23 @@ test("updateOnApproval falls back to a suggestion review when the push throws", 
   assert.equal(created.length, 1);
   assert.equal(created[0].args.event, "REQUEST_CHANGES");
   assert.equal(created[0].args.body, reviewBody(TODAY));
+});
+
+test("updateOnApproval posts no review when the branch moves during a refused push", async () => {
+  const { github, calls } = makeGithub({
+    headShas: [HEAD, "newer"],
+    reviews: [],
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-01-02") },
+    graphqlError: new Error("expectedHeadOid mismatch"),
+  });
+  const { core, infos, warnings } = makeCore();
+  assert.equal(await approve(github, core), "moved");
+  assert.equal(warnings.length, 1);
+  assert.deepEqual(infos, ["PR #9 moved past the approved commit; nothing to do."]);
+  assert.equal(calls_of(calls, "get").length, 2);
+  assert.equal(calls_of(calls, "createReview").length, 0);
+  assert.equal(calls_of(calls, "dismissReview").length, 0);
 });
 
 test("updateOnApproval makes no push and dismisses our review when pages are already on today", async () => {
