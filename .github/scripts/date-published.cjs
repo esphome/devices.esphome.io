@@ -2,7 +2,7 @@
 // maintainer approves it, always as a UTC date.
 //
 // commit-date-published.yml rewrites the frontmatter and pushes it to the pull
-// request branch. When it can't push (the head branch belongs to an
+// request branch through the API, without checking out the pull request. When it can't push (the head branch belongs to an
 // organization account, which never lets maintainers push to it, or the author
 // turned off "Allow edits by maintainers"), it falls back to an esphome[bot]
 // REQUEST_CHANGES review carrying a one-click suggestion per page instead.
@@ -131,7 +131,7 @@ async function readNewPages({ github, context, core, pr, today }) {
       core.warning(`No date-published field in ${path} at ${pr.head.sha}`);
       continue;
     }
-    pages.push({ path, found });
+    pages.push({ path, text, found });
   }
   return pages;
 }
@@ -184,7 +184,8 @@ async function syncReview({ github, context, core, pr, today, reviews }) {
     return "unchanged";
   }
 
-  await dismiss(active, "Superseded by a newer date-published suggestion.");
+  // Post the replacement first, so a failure here leaves the old review
+  // active for the next daily pass to retry.
   await github.rest.pulls.createReview({
     ...common,
     commit_id: pr.head.sha,
@@ -192,42 +193,84 @@ async function syncReview({ github, context, core, pr, today, reviews }) {
     body: reviewBody(today),
     comments,
   });
+  await dismiss(active, "Superseded by a newer date-published suggestion.");
   core.info(`Suggested date-published ${today} on PR #${pr.number}.`);
   return "posted";
 }
 
-// Runs once commit-date-published.yml has tried to push. A pushed commit
-// settles the date, so our review is dismissed. Otherwise the review is synced
-// against the approved commit, unless the branch has already moved past it.
-async function afterPush({ github, context, core, pullNumber, headSha, pushed, today = utcToday() }) {
+// Commits today's date to every new page of `pr` that isn't on it, straight
+// onto the approved commit through the API, so the pull request's code is
+// never checked out. Returns the paths it changed (empty when none needed it).
+// Throws when the push is refused, including when the branch moved on.
+async function commitDateUpdate({ github, context, core, pr, today }) {
+  const additions = [];
+  for (const { path, text } of await readNewPages({ github, context, core, pr, today })) {
+    const updated = rewriteDatePublished(text, today);
+    if (updated === null) continue;
+    additions.push({ path, contents: Buffer.from(updated, "utf8").toString("base64") });
+  }
+  if (additions.length === 0) return [];
+  const result = await github.graphql(
+    `mutation($input: CreateCommitOnBranchInput!) {
+      createCommitOnBranch(input: $input) {
+        commit { url oid }
+      }
+    }`,
+    {
+      input: {
+        branch: {
+          repositoryNameWithOwner: pr.head.repo.full_name,
+          branchName: pr.head.ref,
+        },
+        message: { headline: "Update date-published to date of approval" },
+        // Optimistic lock: fails rather than rewrite a commit nobody approved.
+        expectedHeadOid: pr.head.sha,
+        fileChanges: { additions },
+      },
+    }
+  );
+  const commit = result.createCommitOnBranch.commit;
+  core.info(`Created verified commit ${commit.oid}: ${commit.url}`);
+  return additions.map((a) => a.path);
+}
+
+// Runs once a maintainer has approved `headSha` of a pull request. Pushes the
+// approval day's date when the branch accepts it, dismissing any earlier
+// suggestion review; otherwise falls back to syncReview, which suggests the
+// date in a review (or dismisses ours when nothing needs changing).
+async function updateOnApproval({ github, context, core, pullNumber, headSha, today = utcToday() }) {
   const { owner, repo } = context.repo;
-  if (pushed) {
-    const reviews = await github.paginate(github.rest.pulls.listReviews, {
+  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: pullNumber });
+  if (pr.head.sha !== headSha) {
+    core.info(`PR #${pullNumber} moved past the approved commit; nothing to do.`);
+    return "moved";
+  }
+  let pushed = [];
+  try {
+    pushed = pr.head.repo ? await commitDateUpdate({ github, context, core, pr, today }) : [];
+  } catch (err) {
+    core.warning(
+      `Could not push the date-published update to PR #${pullNumber} (${err.message}); ` +
+        "suggesting it in a review."
+    );
+  }
+  if (pushed.length === 0) return syncReview({ github, context, core, pr, today });
+  const reviews = await github.paginate(github.rest.pulls.listReviews, {
+    owner,
+    repo,
+    pull_number: pullNumber,
+    per_page: 100,
+  });
+  for (const r of activeReviews(reviews)) {
+    await github.rest.pulls.dismissReview({
       owner,
       repo,
       pull_number: pullNumber,
-      per_page: 100,
+      review_id: r.id,
+      message: "date-published was updated on the branch.",
     });
-    for (const r of activeReviews(reviews)) {
-      await github.rest.pulls.dismissReview({
-        owner,
-        repo,
-        pull_number: pullNumber,
-        review_id: r.id,
-        message: "date-published was updated on the branch.",
-      });
-    }
-    return "dismissed";
   }
-  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: pullNumber });
-  if (pr.head.sha !== headSha) {
-    core.info(`PR #${pullNumber} moved past the approved commit; nothing to suggest.`);
-    return "moved";
-  }
-  core.warning(
-    `Could not push the date-published update to PR #${pullNumber}; suggesting it in a review.`
-  );
-  return syncReview({ github, context, core, pr, today });
+  return "pushed";
 }
 
 // Runs after every push to a pull request. Once the suggestion has been
@@ -295,7 +338,8 @@ module.exports = {
   acceptedDates,
   reviewBody,
   syncReview,
-  afterPush,
+  commitDateUpdate,
+  updateOnApproval,
   dismissIfApplied,
   refreshSuggestions,
 };

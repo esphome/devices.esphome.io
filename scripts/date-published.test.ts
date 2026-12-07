@@ -18,7 +18,8 @@ const {
   acceptedDates,
   reviewBody,
   syncReview,
-  afterPush,
+  commitDateUpdate,
+  updateOnApproval,
   dismissIfApplied,
   refreshSuggestions,
 } = require("../.github/scripts/date-published.cjs");
@@ -37,6 +38,9 @@ interface Opts {
   pages?: Record<string, any>; // path -> content string, or { content, encoding }
   contentError?: number; // status thrown for every getContent
   headSha?: string; // pulls.get head sha
+  headRepo?: unknown; // pulls.get head repo (null for a deleted fork)
+  graphqlError?: Error; // thrown by every graphql call
+  createReviewError?: Error; // thrown by createReview
 }
 
 // A GitHub client mock that records every call. The list functions are tagged
@@ -54,6 +58,11 @@ function makeGithub(opts: Opts = {}) {
       if (opts.reviewsByPull) return opts.reviewsByPull[args.pull_number] ?? [];
       return opts.reviews ?? [];
     },
+    graphql: async (query: string, args: any) => {
+      calls.push({ method: "graphql", args: { query, ...args } });
+      if (opts.graphqlError) throw opts.graphqlError;
+      return { createCommitOnBranch: { commit: { oid: "newoid", url: "https://example.test/c" } } };
+    },
     rest: {
       pulls: {
         listReviews,
@@ -61,7 +70,7 @@ function makeGithub(opts: Opts = {}) {
         list,
         get: async (args: any) => {
           calls.push({ method: "get", args });
-          return { data: prFor(opts.headSha ?? HEAD) };
+          return { data: prFor(opts.headSha ?? HEAD, 7, "headRepo" in opts ? opts.headRepo : undefined) };
         },
         dismissReview: async (args: any) => {
           calls.push({ method: "dismissReview", args });
@@ -69,6 +78,7 @@ function makeGithub(opts: Opts = {}) {
         },
         createReview: async (args: any) => {
           calls.push({ method: "createReview", args });
+          if (opts.createReviewError) throw opts.createReviewError;
           return { data: {} };
         },
       },
@@ -106,10 +116,14 @@ function makeCore() {
 
 const context = { repo: { owner: "esphome", repo: "esphome-devices" } };
 
-function prFor(sha: string, number = 7, headRepo: unknown = { owner: { login: "fork" }, name: "fork-repo" }) {
+function prFor(
+  sha: string,
+  number = 7,
+  headRepo: unknown = { owner: { login: "fork" }, name: "fork-repo", full_name: "fork/fork-repo" }
+) {
   return {
     number,
-    head: { sha, repo: headRepo },
+    head: { sha, ref: "feature", repo: headRepo },
     base: { repo: { owner: { login: "esphome" }, name: "esphome-devices" } },
   };
 }
@@ -124,6 +138,8 @@ const marked = (id: number, sha: string, date: string, state = "CHANGES_REQUESTE
   commit_id: sha,
   body: `${MARKER}\n${dateMarker(date)}\nbody`,
 });
+
+const addedA = [{ filename: pagePath("A"), status: "added" }];
 
 const calls_of = (calls: Call[], method: string) => calls.filter((c) => c.method === method);
 
@@ -458,86 +474,180 @@ test("syncReview decodes content with the stated encoding, defaulting to base64"
   );
 });
 
-// afterPush
+// commitDateUpdate
 
-test("afterPush dismisses active reviews once the update was pushed", async () => {
+const decode = (b64: string) => Buffer.from(b64, "base64").toString("utf8");
+
+test("commitDateUpdate commits only pages that are not on today and returns their paths", async () => {
   const { github, calls } = makeGithub({
-    reviews: [marked(51, HEAD, TODAY), { id: 52, state: "COMMENTED", body: "x" }, marked(53, HEAD, TODAY)],
+    files: [
+      { filename: pagePath("A"), status: "added" },
+      { filename: pagePath("B"), status: "added" },
+    ],
+    pages: { [pagePath("A")]: page("2026-01-02"), [pagePath("B")]: page(TODAY) },
   });
-  const { core } = makeCore();
-  const result = await afterPush({ github, context, core, pullNumber: 9, headSha: HEAD, pushed: true });
-  assert.equal(result, "dismissed");
-  const dismissed = calls_of(calls, "dismissReview");
-  assert.deepEqual(
-    dismissed.map((c) => c.args),
-    [
-      {
-        owner: "esphome",
-        repo: "esphome-devices",
-        pull_number: 9,
-        review_id: 51,
-        message: "date-published was updated on the branch.",
-      },
-      {
-        owner: "esphome",
-        repo: "esphome-devices",
-        pull_number: 9,
-        review_id: 53,
-        message: "date-published was updated on the branch.",
-      },
-    ]
-  );
-  assert.equal(calls_of(calls, "get").length, 0);
+  const { core, infos } = makeCore();
+  const changed = await commitDateUpdate({ github, context, core, pr: prFor(HEAD), today: TODAY });
+  assert.deepEqual(changed, [pagePath("A")]);
+  const gql = calls_of(calls, "graphql");
+  assert.equal(gql.length, 1);
+  assert.ok(gql[0].args.query.includes("createCommitOnBranch"));
+  const { input } = gql[0].args;
+  assert.deepEqual(input.branch, { repositoryNameWithOwner: "fork/fork-repo", branchName: "feature" });
+  assert.equal(input.expectedHeadOid, HEAD);
+  assert.equal(input.fileChanges.additions.length, 1);
+  assert.equal(input.fileChanges.additions[0].path, pagePath("A"));
+  assert.equal(decode(input.fileChanges.additions[0].contents), page(TODAY));
+  assert.deepEqual(infos, ["Created verified commit newoid: https://example.test/c"]);
 });
 
-test("afterPush does nothing when the branch moved past the approved commit", async () => {
+test("commitDateUpdate returns an empty list without calling graphql when nothing changes", async () => {
+  const { github, calls } = makeGithub({ files: addedA, pages: { [pagePath("A")]: page(TODAY) } });
+  const { core } = makeCore();
+  assert.deepEqual(await commitDateUpdate({ github, context, core, pr: prFor(HEAD), today: TODAY }), []);
+  assert.equal(calls_of(calls, "graphql").length, 0);
+});
+
+// updateOnApproval
+
+const approve = (github: any, core: any, extra: Record<string, unknown> = {}) =>
+  updateOnApproval({ github, context, core, pullNumber: 9, headSha: HEAD, today: TODAY, ...extra });
+
+test("updateOnApproval does nothing when the branch moved past the approved commit", async () => {
   const { github, calls } = makeGithub({ headSha: "newer" });
   const { core, infos } = makeCore();
-  const result = await afterPush({ github, context, core, pullNumber: 9, headSha: HEAD, pushed: false });
-  assert.equal(result, "moved");
-  assert.deepEqual(infos, ["PR #9 moved past the approved commit; nothing to suggest."]);
+  assert.equal(await approve(github, core), "moved");
+  assert.deepEqual(infos, ["PR #9 moved past the approved commit; nothing to do."]);
+  assert.equal(calls_of(calls, "graphql").length, 0);
   assert.equal(calls_of(calls, "createReview").length, 0);
 });
 
-test("afterPush posts a suggestion review when the push failed and the head matches", async () => {
+test("updateOnApproval pushes the date and dismisses active reviews", async () => {
   const { github, calls } = makeGithub({
-    headSha: HEAD,
-    reviews: [],
-    files: [{ filename: pagePath("A"), status: "added" }],
+    reviews: [marked(51, HEAD, "2026-12-06"), { id: 52, state: "COMMENTED", body: "x" }, marked(53, HEAD, "2026-12-06")],
+    files: addedA,
     pages: { [pagePath("A")]: page("2026-01-02") },
   });
-  const { core, warnings } = makeCore();
-  const result = await afterPush({
-    github,
-    context,
-    core,
-    pullNumber: 9,
-    headSha: HEAD,
-    pushed: false,
-    today: TODAY,
-  });
-  assert.equal(result, "posted");
-  assert.deepEqual(warnings, [
-    "Could not push the date-published update to PR #9; suggesting it in a review.",
-  ]);
-  assert.equal(calls_of(calls, "createReview")[0].args.body, reviewBody(TODAY));
+  const { core } = makeCore();
+  assert.equal(await approve(github, core), "pushed");
+  const { input } = calls_of(calls, "graphql")[0].args;
+  assert.deepEqual(input.branch, { repositoryNameWithOwner: "fork/fork-repo", branchName: "feature" });
+  assert.equal(input.expectedHeadOid, HEAD);
+  assert.equal(decode(input.fileChanges.additions[0].contents), page(TODAY));
+  assert.deepEqual(
+    calls_of(calls, "dismissReview").map((c) => c.args),
+    [51, 53].map((id) => ({
+      owner: "esphome",
+      repo: "esphome-devices",
+      pull_number: 9,
+      review_id: id,
+      message: "date-published was updated on the branch.",
+    }))
+  );
+  assert.equal(calls_of(calls, "createReview").length, 0);
 });
 
-test("afterPush defaults today to the current UTC date", async () => {
+test("updateOnApproval falls back to a suggestion review when the push throws", async () => {
   const { github, calls } = makeGithub({
-    headSha: HEAD,
     reviews: [],
-    files: [{ filename: pagePath("A"), status: "added" }],
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-01-02") },
+    graphqlError: new Error("not allowed"),
+  });
+  const { core, warnings } = makeCore();
+  assert.equal(await approve(github, core), "posted");
+  assert.deepEqual(warnings, [
+    "Could not push the date-published update to PR #9 (not allowed); suggesting it in a review.",
+  ]);
+  const created = calls_of(calls, "createReview");
+  assert.equal(created.length, 1);
+  assert.equal(created[0].args.event, "REQUEST_CHANGES");
+  assert.equal(created[0].args.body, reviewBody(TODAY));
+});
+
+test("updateOnApproval makes no push and dismisses our review when pages are already on today", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(61, HEAD, "2026-12-06")],
+    files: addedA,
+    pages: { [pagePath("A")]: page(TODAY) },
+  });
+  const { core } = makeCore();
+  assert.equal(await approve(github, core), "dismissed");
+  assert.equal(calls_of(calls, "graphql").length, 0);
+  assert.deepEqual(
+    calls_of(calls, "dismissReview").map((c) => c.args.review_id),
+    [61]
+  );
+});
+
+test("updateOnApproval skips the push and reads the base repo when the head repo is gone", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [],
+    headRepo: null,
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-01-02") },
+  });
+  const { core } = makeCore();
+  assert.equal(await approve(github, core), "posted");
+  assert.equal(calls_of(calls, "graphql").length, 0);
+  const args = calls_of(calls, "getContent")[0].args;
+  assert.equal(args.owner, "esphome");
+  assert.equal(args.repo, "esphome-devices");
+});
+
+test("updateOnApproval suggests nothing new when a failed push meets a previously applied date", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(71, HEAD, "2026-12-06", "DISMISSED")],
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-12-06") },
+    graphqlError: new Error("denied"),
+  });
+  const { core, warnings } = makeCore();
+  assert.equal(await approve(github, core), "dismissed");
+  assert.equal(warnings.length, 1);
+  assert.equal(calls_of(calls, "createReview").length, 0);
+});
+
+test("updateOnApproval defaults today to the current UTC date", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [],
+    files: addedA,
     pages: { [pagePath("A")]: page("2000-01-01") },
   });
   const { core } = makeCore();
-  await afterPush({ github, context, core, pullNumber: 9, headSha: HEAD, pushed: false });
-  assert.ok(calls_of(calls, "createReview")[0].args.body.includes(dateMarker(utcToday())));
+  assert.equal(await updateOnApproval({ github, context, core, pullNumber: 9, headSha: HEAD }), "pushed");
+  const { input } = calls_of(calls, "graphql")[0].args;
+  assert.equal(decode(input.fileChanges.additions[0].contents), page(utcToday()));
+});
+
+// syncReview ordering
+
+test("syncReview posts the replacement review before dismissing the old one", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(81, HEAD, "2026-12-05")],
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-01-02") },
+  });
+  const { core } = makeCore();
+  assert.equal(await syncReview({ github, context, core, pr: prFor(HEAD), today: TODAY }), "posted");
+  const order = calls.map((c) => c.method).filter((m) => m === "createReview" || m === "dismissReview");
+  assert.deepEqual(order, ["createReview", "dismissReview"]);
+});
+
+test("syncReview leaves the old review active when createReview fails", async () => {
+  const { github, calls } = makeGithub({
+    reviews: [marked(82, HEAD, "2026-12-05")],
+    files: addedA,
+    pages: { [pagePath("A")]: page("2026-01-02") },
+    createReviewError: new Error("create failed"),
+  });
+  const { core } = makeCore();
+  await assert.rejects(syncReview({ github, context, core, pr: prFor(HEAD), today: TODAY }), /create failed/);
+  assert.equal(calls_of(calls, "dismissReview").length, 0);
 });
 
 // dismissIfApplied
 
-const addedA = [{ filename: pagePath("A"), status: "added" }];
 
 test("dismissIfApplied returns none without an active review and reads nothing", async () => {
   const { github, calls } = makeGithub({
@@ -724,27 +834,6 @@ test("refreshSuggestions dismisses a stale review whose page is on a previously 
   const dismissed = calls_of(calls, "dismissReview");
   assert.deepEqual(dismissed.map((c) => c.args.review_id), [121]);
   assert.equal(dismissed[0].args.message, "date-published was updated.");
-});
-
-test("afterPush suggests nothing when pages are on a dismissed suggestion's date", async () => {
-  const { github, calls } = makeGithub({
-    headSha: HEAD,
-    reviews: [marked(131, HEAD, "2026-12-06", "DISMISSED")],
-    files: addedA,
-    pages: { [pagePath("A")]: page("2026-12-06") },
-  });
-  const { core } = makeCore();
-  const result = await afterPush({
-    github,
-    context,
-    core,
-    pullNumber: 9,
-    headSha: HEAD,
-    pushed: false,
-    today: TODAY,
-  });
-  assert.equal(result, "dismissed");
-  assert.equal(calls_of(calls, "createReview").length, 0);
 });
 
 // refreshSuggestions

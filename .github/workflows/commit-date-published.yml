@@ -4,7 +4,8 @@ name: Commit date-published update
 # so it has access to the GitHub App credentials that update-date-published.yml
 # cannot see. It re-derives the pull request, the approval and the new pages
 # from the triggering run, rewrites the date-published frontmatter to today's
-# UTC date, and commits back to the PR branch. When that push fails (an
+# UTC date, and commits back to the PR branch through the API, never checking
+# out or running the PR's code. When that push fails (an
 # organization-owned branch, or "Allow edits by maintainers" turned off), it
 # posts a request-changes review suggesting the new date instead, which
 # refresh-date-published.yml keeps current after each UTC midnight.
@@ -24,10 +25,8 @@ jobs:
       contents: read  # to check out the script below
       pull-requests: read  # to find the run's pull request, its reviews and files
     steps:
-      # Checks out the base repo (trusted) only to load the helper below,
-      # never the PR's code. It goes in its own directory: a sparse checkout
-      # writes its settings into .git, and the PR checkout below would reuse
-      # that .git (and so stay sparse) if both shared the workspace root.
+      # Checks out the base repo (trusted) only to load the helpers below,
+      # never the PR's code.
       - name: Checkout scripts
         uses: actions/checkout@v7.0.1
         with:
@@ -72,10 +71,7 @@ jobs:
             }
             core.setOutput('proceed', 'true');
             core.setOutput('number', String(pr.number));
-            core.setOutput('head_repo', pr.head.repo.full_name);
-            core.setOutput('head_ref', pr.head.ref);
             core.setOutput('head_sha', pr.head.sha);
-            core.setOutput('pages', pages.join('\n'));
 
       - name: Generate a token
         if: steps.meta.outputs.proceed == 'true'
@@ -85,134 +81,23 @@ jobs:
           client-id: ${{ vars.ESPHOME_GITHUB_APP_CLIENT_ID }}
           private-key: ${{ secrets.ESPHOME_GITHUB_APP_PRIVATE_KEY }}
 
-      - name: Checkout PR branch
+      # Reads the new pages, rewrites date-published and commits through the
+      # API, pinned to the approved commit; the pull request's code is never
+      # checked out or run. When the branch refuses the push (an organization
+      # account, or "Allow edits by maintainers" turned off) the date is
+      # suggested in a request-changes review instead.
+      - name: Update date-published or suggest it in a review
         if: steps.meta.outputs.proceed == 'true'
-        uses: actions/checkout@v7.0.1
-        with:
-          # checkout v7 blocks fork-PR checkouts under workflow_run unless
-          # explicitly opted in. Safe here: the fork's code is never built or
-          # executed — we only rewrite the date-published frontmatter and push
-          # via createCommitOnBranch with an expectedHeadOid optimistic lock.
-          allow-unsafe-pr-checkout: true
-          repository: ${{ steps.meta.outputs.head_repo }}
-          # Pin to the immutable approved SHA, not the mutable branch ref.
-          # If a contributor pushes between approval and this workflow
-          # running, the createCommitOnBranch expectedHeadOid check below
-          # will see the branch has moved past head.sha and fail loudly —
-          # the safe behavior, rather than silently rewriting whatever the
-          # branch tip now happens to be.
-          ref: ${{ steps.meta.outputs.head_sha }}
-          token: ${{ steps.generate-token.outputs.token }}
-
-      # Domain-specific: rewrite the date-published frontmatter line in each
-      # newly added device page, and emit the list of files actually changed
-      # so the commit step below can be kept generic.
-      - name: Update date-published
-        if: steps.meta.outputs.proceed == 'true'
-        id: update
-        uses: actions/github-script@v9.0.0
-        env:
-          PAGES: ${{ steps.meta.outputs.pages }}
-        with:
-          script: |
-            const fs = require('fs');
-            const { rewriteDatePublished, utcToday } = require('./trusted/.github/scripts/date-published.cjs');
-            const pages = (process.env.PAGES || '')
-              .split('\n')
-              .filter(Boolean);
-            const today = utcToday();
-            const changed = [];
-            for (const path of pages) {
-              if (!fs.existsSync(path)) {
-                core.warning(`Skipping ${path} - not present in checkout`);
-                continue;
-              }
-              const updated = rewriteDatePublished(fs.readFileSync(path, 'utf8'), today);
-              if (updated === null) {
-                core.info(`${path} has no date-published to change to ${today}`);
-                continue;
-              }
-              fs.writeFileSync(path, updated);
-              core.info(`Updated ${path} to ${today}`);
-              changed.push(path);
-            }
-            core.setOutput('paths', changed.join('\n'));
-
-      - name: Commit changes via createCommitOnBranch
-        if: steps.meta.outputs.proceed == 'true' && steps.update.outputs.paths != ''
-        id: commit
-        # A failed push falls back to the suggestion review below.
-        continue-on-error: true
-        uses: actions/github-script@v9.0.0
-        env:
-          PATHS: ${{ steps.update.outputs.paths }}
-          MESSAGE: Update date-published to date of approval
-          REPOSITORY: ${{ steps.meta.outputs.head_repo }}
-          BRANCH: ${{ steps.meta.outputs.head_ref }}
-        with:
-          github-token: ${{ steps.generate-token.outputs.token }}
-          script: |
-            const fs = require('fs');
-            const repository = process.env.REPOSITORY;
-            const branchName = process.env.BRANCH;
-            const message = process.env.MESSAGE;
-            const paths = (process.env.PATHS || '')
-              .split('\n')
-              .filter(Boolean);
-
-            // Use the SHA we actually checked out as the optimistic-lock
-            // value — if anyone pushed between checkout and now, the
-            // mutation fails rather than silently overwriting their commit.
-            const { stdout } = await exec.getExecOutput(
-              'git', ['rev-parse', 'HEAD'],
-            );
-            const expectedHeadOid = stdout.trim();
-
-            const additions = paths.map((p) => ({
-              path: p,
-              contents: fs.readFileSync(p).toString('base64'),
-            }));
-
-            const result = await github.graphql(
-              `mutation($input: CreateCommitOnBranchInput!) {
-                createCommitOnBranch(input: $input) {
-                  commit { url oid }
-                }
-              }`,
-              {
-                input: {
-                  branch: {
-                    repositoryNameWithOwner: repository,
-                    branchName,
-                  },
-                  message: { headline: message },
-                  expectedHeadOid,
-                  fileChanges: { additions },
-                },
-              },
-            );
-            const commit = result.createCommitOnBranch.commit;
-            core.info(`Created verified commit ${commit.oid}: ${commit.url}`);
-
-      # Runs after any earlier failure too (a fork the token can't check out,
-      # a push that was refused). A pushed commit settles the date, so any
-      # earlier suggestion review is dismissed; otherwise the pages are read
-      # at the approved commit and the review is posted, refreshed or
-      # dismissed to match.
-      - name: Suggest the date in a review when it could not be pushed
-        if: always() && steps.meta.outputs.proceed == 'true' && steps.generate-token.outcome == 'success'
         uses: actions/github-script@v9.0.0
         env:
           PR_NUMBER: ${{ steps.meta.outputs.number }}
           HEAD_SHA: ${{ steps.meta.outputs.head_sha }}
-          PUSHED: ${{ steps.commit.outcome == 'success' }}
         with:
           github-token: ${{ steps.generate-token.outputs.token }}
           script: |
-            const { afterPush } = require('./trusted/.github/scripts/date-published.cjs');
-            await afterPush({
+            const { updateOnApproval } = require('./trusted/.github/scripts/date-published.cjs');
+            await updateOnApproval({
               github, context, core,
               pullNumber: Number(process.env.PR_NUMBER),
               headSha: process.env.HEAD_SHA,
-              pushed: process.env.PUSHED === 'true',
             });
