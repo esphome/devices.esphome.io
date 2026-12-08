@@ -20,7 +20,7 @@ Some GPIO are active-low, meaning they're "on" when they're pulled low. In ESPHo
 The relays GPIO are active-high.
 
 The main relay is bistable/latching, meaning a pulse on pin 1 switches the
-relay ON, and a pulse on pin 2 switches the relay OFF.
+relay OFF, and a pulse on pin 2 switches the relay ON.
 These two pins should never be active at the same time, or the device will become dangerously hot in a few minutes.
 
 Note that until March 2024 there was an error in this page causing a safety issue:
@@ -28,6 +28,11 @@ The code was considering the relays GPIO as being active-low, when they are actu
 pins were stay simultaneously active most of the time, making the device dangerously hot.
 If you copied the old version of the code from here, please remove the `inverted: True` line for the relays and update
 your devices as soon as possible.
+
+Until December 2026 this page also had the two main relay pins swapped: it pulsed GPIO19 for ON and GPIO22 for OFF,
+so the main relay switched the opposite way to the switch in ESPHome. GPIO22 switches the relay ON and GPIO19 switches
+it OFF, as Sonoff's own firmware and Tasmota's template do. If you copied the old version of the code from here, swap
+the two pin numbers.
 
 | Pin    | Function                                        |
 | ------ | ----------------------------------------------- |
@@ -39,8 +44,8 @@ your devices as soon as possible.
 | GPIO16 | Left LED (Red)                                  |
 | GPIO17 | Display (TM1621) CS                             |
 | GPIO18 | Display (TM1621) Write                          |
-| GPIO19 | Large/Main Relay pin 1, pull high for relay ON  |
-| GPIO22 | Large/Main Relay pin 2, pull high for relay OFF |
+| GPIO19 | Large/Main Relay pin 1, pull high for relay OFF |
+| GPIO22 | Large/Main Relay pin 2, pull high for relay ON  |
 | GPIO23 | Display (TM1621) Read                           |
 | GPIO25 | Pin 2 of the RJ-9 connector                     |
 | GPIO27 | Pin 1 of the RJ-9 connector                     |
@@ -144,7 +149,7 @@ switch:
     id: mainRelayOn
     internal: True
     pin:
-      number: GPIO19
+      number: GPIO22
     on_turn_on:
       - delay: 500ms
       - switch.turn_off: mainRelayOn
@@ -154,7 +159,7 @@ switch:
     id: mainRelayOff
     internal: True
     pin:
-      number: GPIO22
+      number: GPIO19
     on_turn_on:
       - delay: 500ms
       - switch.turn_off: mainRelayOff
@@ -335,12 +340,12 @@ output:
   - platform: gpio
     id: main_relay_on_output
     pin:
-      number: GPIO19
+      number: GPIO22
 
   - platform: gpio
     id: main_relay_off_output
     pin:
-      number: GPIO22
+      number: GPIO19
 
   - platform: ledc
     id: red_led_output
