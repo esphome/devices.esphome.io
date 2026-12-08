@@ -5,9 +5,7 @@ description: Install ESPHome Kickstart on a compatible Tuya device and load your
 
 ## ESPHome Kickstart
 
-Tuya CloudCutter is an open-source project that can install firmware over Wi-Fi on compatible Tuya devices. For the
-first install, CloudCutter can flash its bundled ESPHome Kickstart image. Kickstart lets you configure Wi-Fi and
-upload your own ESPHome build. Compatibility depends on the device's chip and factory firmware version.
+Tuya CloudCutter is an open-source project that can install firmware over Wi-Fi on compatible Tuya devices, but it requires a Linux host with Docker or Podman and a separate Wi-Fi adapter that supports AP mode. It disconnects the device from Tuya's apps and cloud services, so verify that is intended before proceeding. Compatibility depends on the device's chip and factory firmware version.
 [Tuya CloudCutter project](https://github.com/tuya-cloudcutter/tuya-cloudcutter)
 
 ## Set up ESPHome
