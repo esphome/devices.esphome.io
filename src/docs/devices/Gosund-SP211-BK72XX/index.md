@@ -58,7 +58,7 @@ For units already running ESPHome Kickstart with web OTA enabled, see the
 One BL0937 measures power, voltage, current, and energy for both outlets together.
 The energy counter resets when the ESPHome device reboots.
 The four `tuya_k*` substitutions are example factory coefficients from one plug.
-If you have the `coe_save_key` record from your plug, enter its `Kp`, `Kv`, `Ki`, and `Ke` values under `substitutions`.
+Read your plug's saved coefficients using the steps below.
 Check the readings against a reference meter.
 See the [HLW8012 documentation](https://esphome.io/components/sensor/hlw8012/) for calibration.
 
@@ -67,3 +67,37 @@ See the [2026.11 release notes](https://esphome.io/blog/2026/11/18/esphome-2026-
 
 ```yaml file=config.yaml
 ```
+
+## Reading factory calibration
+
+Read the saved coefficients while the plug is still running ESPHome Kickstart.
+On a computer that can reach the plug, create a virtual environment using Python 3.10 or later.
+Install `ltchiptool` and the [UPK2ESPHome plugin](https://pypi.org/project/upk2esphome/).
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install ltchiptool upk2esphome
+```
+
+With `jq` installed, replace `192.0.2.10` with the Kickstart IP address and run the read-only extraction.
+The snippet prints the calibration fields and removes the temporary Tuya storage file.
+
+```bash
+(
+  umask 077
+  storage=$(mktemp) || exit 1
+  trap 'rm -f -- "$storage"' EXIT
+  ltchiptool plugin upk2esphome kickstart --storage-only --output "$storage" http://192.0.2.10 &&
+    jq -e '
+      if .prod_rslt_key.prod_rslt != 1 then error("Factory calibration not confirmed")
+      else
+        (.coe_save_key // error("No saved calibration coefficients")) | {Kp, Kv, Ki, Ke}
+        | if all(.[]; type == "number" and . > 0) then . else error("Incomplete calibration") end
+      end
+    ' "$storage"
+)
+```
+
+Copy `Kp` to `tuya_kp`, `Kv` to `tuya_kv`, `Ki` to `tuya_ki`, and `Ke` to `tuya_ke` under `substitutions`.
+If the plug has no usable factory coefficients, calibrate against a reference meter using the guide above.
