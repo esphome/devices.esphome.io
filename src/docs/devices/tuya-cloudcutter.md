@@ -5,8 +5,15 @@ description: Install ESPHome Kickstart on a compatible Tuya device and load your
 
 ## ESPHome Kickstart
 
-Tuya CloudCutter is an open-source project that can install firmware over Wi-Fi on compatible Tuya devices, but it requires a Linux host with Docker or Podman and a separate Wi-Fi adapter that supports AP mode. It disconnects the device from Tuya's apps and cloud services, so verify that is intended before proceeding. Compatibility depends on the device's chip and factory firmware version.
+Tuya CloudCutter is an open-source project that can install firmware over Wi-Fi on compatible Tuya devices. It runs on
+Linux with Docker or Podman and a dedicated Wi-Fi adapter that supports access point (AP) mode. Installing ESPHome
+replaces the factory firmware and disconnects the device from Tuya's apps and cloud services. Compatibility depends on
+the device's chip and factory firmware version.
 [Tuya CloudCutter project](https://github.com/tuya-cloudcutter/tuya-cloudcutter)
+
+This guide covers compatible BK7231T and BK7231N devices. CloudCutter can flash the bundled ESPHome Kickstart image
+for the initial installation. Kickstart provides a web interface for connecting the device to Wi-Fi and uploading your
+ESPHome firmware. [Bundled ESPHome Kickstart firmware][kickstart-firmware]
 
 ## Set up ESPHome
 
@@ -20,3 +27,6 @@ After the device boots into ESPHome Kickstart, load the configuration for your h
 3. Open the device's new IP address in your browser and upload the `.uf2` file through Kickstart's web interface.
    Once the device reboots with your configuration, use Device Builder for future wireless updates.
    [ESPHome OTA updates](https://esphome.io/components/ota/esphome/)
+
+[kickstart-firmware]:
+ https://github.com/tuya-cloudcutter/tuya-cloudcutter/blob/main/custom-firmware/README.md#esphome-kickstart-by-libretiny
