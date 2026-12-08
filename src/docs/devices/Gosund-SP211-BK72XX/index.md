@@ -16,6 +16,8 @@ At least three hardware variants are documented.
   See the [RTL8720CF teardown](https://www.elektroda.com/rtvforum/topic4056754.html#21484297).
 - **Beken BK7231N.** This page covers the `Z0-N-V1.2` module with original Tuya firmware `1.0.5`.
 
+![Gosund SP211 PCB with the Z0-N-V1.2 marking visible](z0-n-v1.2-module.jpg "Gosund SP211 BK7231N module")
+
 The pin assignments match the stock firmware's hardware tables read from six plugs.
 
 The earlier BK72xx example listed `P10` as the status LED and `P11` as meter SEL.
