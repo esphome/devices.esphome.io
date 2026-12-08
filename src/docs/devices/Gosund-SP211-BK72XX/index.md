@@ -85,10 +85,11 @@ The snippet prints the calibration fields and removes the temporary Tuya storage
 
 ```bash
 (
+  kickstart_ip=192.0.2.10
   umask 077
   storage=$(mktemp) || exit 1
   trap 'rm -f -- "$storage"' EXIT
-  ltchiptool plugin upk2esphome kickstart --storage-only --output "$storage" http://192.0.2.10 &&
+  ltchiptool plugin upk2esphome kickstart --storage-only --output "$storage" "$kickstart_ip" &&
     jq -e '
       if .prod_rslt_key.prod_rslt != 1 then error("Factory calibration not confirmed")
       else
