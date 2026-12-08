@@ -22,4 +22,5 @@ Hardware is available at [embinotec.de/produktseite/ir-booster](https://www.embi
 
 ## Configuration
 
-```yaml url=https://github.com/embinotec/embinotec-esphome-ir_booster/blob/master/sanitized/esphome/embinotec-ir_booster.yaml```
+```yaml url=https://github.com/embinotec/embinotec-esphome-ir_booster/blob/master/sanitized/esphome/embinotec-ir_booster.yaml
+```
