@@ -72,7 +72,8 @@ Device Builder; the check prints why not.
 Required keys: `title`, `date-published`, `type`, `standard`. Also check:
 
 - `date-published` is `YYYY-MM-DD` with zero-padded month and day (e.g. `2025-07-04`), a valid
-  date, and not in the future.
+  date, and a date that has already started somewhere in the world (up to UTC+14 is allowed, so the
+  author's local date is fine).
 - `type` is one of the allowed device types, and `board` (if present) is an allowed board value
   (see `src/utils/validFrontmatter`).
 - `difficulty`, if present, is an integer 1-5.
