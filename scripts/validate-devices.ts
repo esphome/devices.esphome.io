@@ -3,6 +3,7 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 import matter from "gray-matter";
 import { VALID_TYPES, VALID_BOARDS } from "../src/utils/validFrontmatter";
+import { isFuturePublishDate } from "./publish-date";
 import {
   findAliasConflicts,
   parseAliases,
@@ -106,9 +107,7 @@ function main(): void {
           HELP_FRONTMATTER
         );
       }
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      if (d > today) {
+      if (isFuturePublishDate(d)) {
         fail(
           `date-published in ${targetFile} is in the future: ${frontmatter["date-published"]}`,
           HELP_FRONTMATTER
