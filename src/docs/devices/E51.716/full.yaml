@@ -1,0 +1,481 @@
+esphome:
+  name: thermostat
+  friendly_name: thermostat
+  comment: "E51.716 WiFi"
+
+bk72xx:
+  board: cb3s
+
+logger:
+  baud_rate: 0
+  # level: VERBOSE
+
+wifi:
+  ap:
+
+uart:
+  rx_pin: RX1
+  tx_pin: TX1
+  baud_rate: 9600
+
+time: # no built-in RTC
+  - platform: sntp
+    id: ntp
+    # timezone: Europe/Moscow
+
+button:
+  - platform: restart
+    name: "Wifi Module Restart"
+
+script:
+  - id: schedule_set
+    then:
+      - lambda:
+          const int N = 8;
+          const int TEMPERATURE_DIVIDER = 10;
+
+          std::vector<uint8_t> registers;
+          std::array<esphome::number::Number*, N> temps {
+            schedule_getup_temp, schedule_leavehome_temp,
+            schedule_lunchbreakstart_temp, schedule_lunchbreakend_temp,
+            schedule_backhome_temp, schedule_night_temp,
+            schedule_weekendmorning_temp, schedule_weekendevening_temp
+          };
+          std::array<esphome::select::Select*, N> times {
+            schedule_getup_time, schedule_leavehome_time,
+            schedule_lunchbreakstart_time, schedule_lunchbreakend_time,
+            schedule_backhome_time, schedule_night_time,
+            schedule_weekendmorning_time, schedule_weekendevening_time
+          };
+
+          int hour, minute, t;
+          for (size_t idx = 0; idx < N; ++idx) {
+            sscanf((times[idx]->current_option()).c_str(), "%02d:%02d", &hour, &minute);
+            t = temps[idx]->state * TEMPERATURE_DIVIDER;
+
+            registers.push_back(hour);
+            registers.push_back(minute);
+            registers.push_back((t >> 8) & 0xff);
+            registers.push_back(t & 0xff);
+          }
+          mcu->set_raw_datapoint_value(70, registers);
+          ESP_LOGD("tuya", "Schedule has been set");
+
+text_sensor:
+  - platform: template
+    id: fault
+    icon: "mdi:alarm-light"
+    name: Fault Alarm
+
+  - platform: template
+    name: "Current time"
+    lambda: |-
+      auto time = id(ntp).now();
+      if (!time.is_valid()) {
+        return std::string("--");
+      }
+      char buf[32];
+      time.strftime(buf, sizeof(buf), "%A %H:%M");
+      return std::string(buf);
+    update_interval: 1min
+    internal: true
+
+tuya:
+  time_id: ntp
+  id: mcu
+
+  on_datapoint_update:
+    - sensor_datapoint: 3
+      datapoint_type: enum
+      then:
+        lambda: |-
+          heater->publish_state(x == 0x0);
+
+    - sensor_datapoint: 45
+      datapoint_type: bitmask
+      then:
+        lambda: |-
+          if (x & 0x2)
+            fault->publish_state("External sensor failed");
+          else if (x & 0x1)
+            fault->publish_state("Internal sensor failed");
+          else
+            fault->publish_state("Ok");
+
+    - sensor_datapoint: 70
+      datapoint_type: raw
+      then:
+        - lambda: |-
+            ESP_LOGD("tuya", "Schedule has been received");
+            const int N = 8;
+            const float TEMPERATURE_MULTIPLIER = .1;
+
+            std::array<esphome::number::Number*, N> temps {
+              schedule_getup_temp, schedule_leavehome_temp,
+              schedule_lunchbreakstart_temp, schedule_lunchbreakend_temp,
+              schedule_backhome_temp, schedule_night_temp,
+              schedule_weekendmorning_temp, schedule_weekendevening_temp
+            };
+            std::array<esphome::select::Select*, N> times {
+              schedule_getup_time, schedule_leavehome_time,
+              schedule_lunchbreakstart_time, schedule_lunchbreakend_time,
+              schedule_backhome_time, schedule_night_time,
+              schedule_weekendmorning_time, schedule_weekendevening_time
+            };
+
+            int hour, minute;
+            float t;
+            for (size_t idx = 0; idx < N; ++idx) {
+              hour = x[idx*4];
+              minute = x[idx*4+1];
+              t = ((uint16_t(x[idx*4+2]) << 8) | x[idx*4+3]) * TEMPERATURE_MULTIPLIER;
+
+              times[idx]->publish_state(str_sprintf("%02d:%02d", hour, minute));
+              temps[idx]->publish_state(t);
+            }
+
+climate:
+  - platform: tuya
+    name: "Thermostat"
+    icon: "mdi:thermostat-box"
+    switch_datapoint: 1
+    target_temperature_datapoint: 16
+    current_temperature_datapoint: 24
+    temperature_multiplier: 0.1
+    visual:
+      min_temperature: 5 C
+      max_temperature: 35 C
+      temperature_step: 0.5 C
+
+sensor:
+  - platform: "tuya"
+    name: "Temperature"
+    icon: "mdi:thermometer"
+    sensor_datapoint: 24
+    unit_of_measurement: "°C"
+    device_class: "temperature"
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+    disabled_by_default: false
+
+binary_sensor:
+  - platform: template
+    id: heater
+    name: "Heater"
+    icon: "mdi:heat-wave"
+
+switch:
+  - platform: "tuya"
+    name: "Child lock"
+    icon: "mdi:lock"
+    switch_datapoint: 40
+
+  - platform: "tuya"
+    name: "Antifreeze mode"
+    icon: "mdi:snowflake"
+    switch_datapoint: 10
+
+  - platform: "tuya"
+    name: "Restore Default Settings"
+    icon: "mdi:restore"
+    switch_datapoint: 39
+
+select:
+  - platform: template
+    name: Weekday (1) ☀️
+    id: schedule_getup_time
+    optimistic: true
+    options:
+      - "06:00"
+      - "06:30"
+      - "07:00"
+      - "07:30"
+      - "08:00"
+      - "08:30"
+      - "09:00"
+    set_action:
+      - lambda: schedule_getup_time->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekday (2) ⏲
+    id: schedule_leavehome_time
+    optimistic: true
+    options:
+      - "08:00"
+      - "08:30"
+      - "09:00"
+      - "09:30"
+      - "10:00"
+      - "10:30"
+      - "11:00"
+    set_action:
+      - lambda: schedule_leavehome_time->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekday (3) ⏲
+    id: schedule_lunchbreakstart_time
+    optimistic: true
+    options:
+      - "11:00"
+      - "11:30"
+      - "12:00"
+      - "12:30"
+      - "13:00"
+      - "13:30"
+      - "14:00"
+      - "14:30"
+    set_action:
+      - lambda: schedule_lunchbreakstart_time->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekday (4) ⏲
+    id: schedule_lunchbreakend_time
+    optimistic: true
+    options:
+      - "11:30"
+      - "12:00"
+      - "12:30"
+      - "13:00"
+      - "13:30"
+      - "14:00"
+      - "14:30"
+      - "15:00"
+    set_action:
+      - lambda: schedule_lunchbreakend_time->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekday (5) ⏲
+    id: schedule_backhome_time
+    optimistic: true
+    options:
+      - "17:00"
+      - "17:30"
+      - "18:00"
+      - "18:30"
+      - "19:00"
+      - "19:30"
+      - "20:00"
+    set_action:
+      - lambda: schedule_backhome_time->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekday (6) 🌙
+    id: schedule_night_time
+    optimistic: true
+    options:
+      - "21:00"
+      - "21:30"
+      - "22:00"
+      - "22:30"
+      - "23:00"
+      - "23:30"
+      - "24:00"
+    set_action:
+      - lambda: schedule_night_time->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekend (7) ☀️
+    id: schedule_weekendmorning_time
+    optimistic: true
+    options:
+      - "08:00"
+      - "08:30"
+      - "09:00"
+      - "09:30"
+      - "10:00"
+      - "10:30"
+      - "11:00"
+    set_action:
+      - lambda: schedule_weekendmorning_time->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekend (8) 🌙
+    id: schedule_weekendevening_time
+    optimistic: true
+    options:
+      - "21:00"
+      - "21:30"
+      - "22:00"
+      - "22:30"
+      - "23:00"
+      - "23:30"
+      - "24:00"
+    set_action:
+      - lambda: schedule_weekendevening_time->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: "tuya"
+    name: "Scheduled programming"
+    icon: "mdi:calendar"
+    enum_datapoint: 2
+    options:
+      0: Use scheduled programs
+      1: Manual control
+
+  - platform: "tuya"
+    name: "Weekdays"
+    icon: "mdi:calendar-range"
+    enum_datapoint: 31
+    options:
+      0: "Mon-Fri"
+      1: "Mon-Sat"
+      2: "Mon-Sun"
+      3: "Off"
+
+  - platform: "tuya"
+    name: "Sensor"
+    icon: "mdi:home-thermometer"
+    enum_datapoint: 101
+    options:
+      0: "Built-In"
+      1: "External"
+      2: "Both"
+
+number:
+  - platform: template
+    name: Weekday (1) 🌡️
+    id: schedule_getup_temp
+    min_value: 15
+    max_value: 25
+    initial_value: 22
+    step: 0.5
+    optimistic: true
+    set_action:
+      - lambda: schedule_getup_temp->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekday (2) 🌡️
+    id: schedule_leavehome_temp
+    min_value: 15
+    max_value: 25
+    initial_value: 22
+    step: 0.5
+    optimistic: true
+    set_action:
+      - lambda: schedule_leavehome_temp->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekday (3) 🌡️
+    id: schedule_lunchbreakstart_temp
+    min_value: 15
+    max_value: 25
+    initial_value: 22
+    step: 0.5
+    optimistic: true
+    set_action:
+      - lambda: schedule_lunchbreakstart_temp->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekday (4) 🌡️
+    id: schedule_lunchbreakend_temp
+    min_value: 15
+    max_value: 25
+    initial_value: 22
+    step: 0.5
+    optimistic: true
+    set_action:
+      - lambda: schedule_lunchbreakend_temp->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekday (5) 🌡️
+    id: schedule_backhome_temp
+    min_value: 15
+    max_value: 25
+    initial_value: 22
+    step: 0.5
+    optimistic: true
+    set_action:
+      - lambda: schedule_backhome_temp->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekday (6) 🌡️
+    id: schedule_night_temp
+    min_value: 15
+    max_value: 25
+    initial_value: 22
+    step: 0.5
+    optimistic: true
+    set_action:
+      - lambda: schedule_night_temp->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekend (7) 🌡️
+    id: schedule_weekendmorning_temp
+    min_value: 15
+    max_value: 25
+    initial_value: 22
+    step: 0.5
+    optimistic: true
+    set_action:
+      - lambda: schedule_weekendmorning_temp->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: template
+    name: Weekend (8) 🌡️
+    id: schedule_weekendevening_temp
+    min_value: 15
+    max_value: 25
+    initial_value: 22
+    step: 0.5
+    optimistic: true
+    set_action:
+      - lambda: schedule_weekendevening_temp->publish_state(x);
+      - script.execute: schedule_set
+
+  - platform: tuya
+    name: "🌡 Adj"
+    icon: "mdi:cog"
+    entity_category: config
+    number_datapoint: 27
+    unit_of_measurement: C
+    min_value: -9.9
+    max_value: 9.9
+    step: 0.1
+    multiply: 10
+
+  - platform: tuya
+    name: "🌡 Low"
+    icon: "mdi:cog"
+    entity_category: config
+    number_datapoint: 103
+    unit_of_measurement: C
+    min_value: 5
+    max_value: 50
+    step: 0.5
+    multiply: 10
+
+  - platform: tuya
+    name: "🌡 Hi"
+    icon: "mdi:cog"
+    entity_category: config
+    number_datapoint: 19
+    unit_of_measurement: C
+    min_value: 35
+    max_value: 50
+    step: 0.5
+    multiply: 10
+
+  - platform: tuya
+    name: "🌡 Δ "
+    icon: "mdi:cog"
+    entity_category: config
+    number_datapoint: 75
+    unit_of_measurement: C
+    min_value: 0.5
+    max_value: 10
+    step: 0.5
+    multiply: 10
