@@ -1,0 +1,104 @@
+substitutions:
+  name: nous-a6t
+  friendly_name: Nous A6T
+  # BL0937 calibration – starting values, calibrate with a known resistive load!
+  # Higher current_res -> lower power reading; lower voltage_div -> lower voltage reading
+  current_res: "0.00126"
+  voltage_div: "1570"
+  max_power: "3500" # W, relay switches off above this
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ap: {}
+
+captive_portal:
+
+time:
+  - platform: sntp
+    id: sntp_time
+
+output:
+  - platform: gpio
+    id: led_out
+    pin:
+      number: GPIO2
+      inverted: true
+      ignore_strapping_warning: true
+
+switch:
+  - platform: gpio
+    id: relay
+    name: "Relay"
+    pin: GPIO13
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - output.turn_on: led_out
+    on_turn_off:
+      - output.turn_off: led_out
+
+binary_sensor:
+  - platform: gpio
+    name: "Button"
+    pin:
+      number: GPIO4
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on: 20ms
+    on_press:
+      - switch.toggle: relay
+  - platform: status
+    name: "Status"
+
+sensor:
+  - platform: hlw8012
+    model: BL0937
+    sel_pin:
+      number: GPIO14
+      inverted: true
+    cf_pin: GPIO27
+    cf1_pin: GPIO26
+    current_resistor: ${current_res}
+    voltage_divider: ${voltage_div}
+    change_mode_every: 3
+    update_interval: 10s
+    current:
+      name: "Current"
+      accuracy_decimals: 2
+    voltage:
+      name: "Voltage"
+      accuracy_decimals: 1
+    power:
+      name: "Power"
+      id: power
+      accuracy_decimals: 1
+      on_value_range:
+        - above: ${max_power}
+          then:
+            - switch.turn_off: relay
+    energy:
+      name: "Energy"
+      unit_of_measurement: kWh
+      accuracy_decimals: 3
+      filters:
+        - multiply: 0.001
+  - platform: total_daily_energy
+    name: "Energy today"
+    power_id: power
+    unit_of_measurement: kWh
+    accuracy_decimals: 3
+    filters:
+      - multiply: 0.001
+  - platform: wifi_signal
+    name: "WiFi signal"
+    update_interval: 60s
