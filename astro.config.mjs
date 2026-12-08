@@ -140,7 +140,7 @@ export default defineConfig({
               link: "/devices/tuya-convert",
             },
             {
-              label: "Tuya CloudCutter and ESPHome",
+              label: "Prepare a device with tuya-cloudcutter",
               link: "/devices/tuya-cloudcutter",
             },
           ],
