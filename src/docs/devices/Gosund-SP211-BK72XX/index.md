@@ -9,13 +9,30 @@ board: bk72xx
 ## General Notes
 
 The Gosund SP211 is a dual-outlet EU plug with two physical buttons and a shared power meter.
-This configuration is for the `Z0-N-V1.2` module with a BK7231N microcontroller and original Tuya firmware `1.0.5`.
+At least three hardware variants are documented.
+
+- **Espressif ESP8266 family.** See the [original Gosund SP211 ESPHome configuration](../Gosund-SP211/).
+- **Realtek RTL8720CF.** Reported on the `CUCO Z0 R V1.2` module.
+  See the [RTL8720CF teardown](https://www.elektroda.com/rtvforum/topic4056754.html#21484297).
+- **Beken BK7231N.** This page covers the `Z0-N-V1.2` module with original Tuya firmware `1.0.5`.
+
 The pin assignments match the stock firmware's hardware tables read from six plugs.
-For photos and background, see the [BK7231N teardown](https://www.elektroda.com/rtvforum/topic4056754.html).
-For the ESP8266 version, see the [Gosund SP211 ESP documentation](../Gosund-SP211/).
 
 The earlier BK72xx example listed `P10` as the status LED and `P11` as meter SEL.
 Use the assignments below for `Z0-N-V1.2` and verify the pinout if you have a different revision.
+
+## Disassembly and flashing
+
+Disconnect the plug from mains before opening it or connecting serial equipment.
+The original ESP-version photos show how to open the housing.
+See the [Blakadder SP211 teardown](https://templates.blakadder.com/gosund_SP211.html).
+
+On the `Z0-N-V1.2` revision, the `RX`, `TX`, `VCC`, and `GND` markings still identify the serial flashing pads.
+This revision uses a BK7231N module. Use a 3.3 V serial interface and the
+[LibreTiny BK72xx serial flashing guide](https://docs.libretiny.eu/docs/platform/beken-72xx/#wiring).
+
+For units already running ESPHome Kickstart with web OTA enabled, see the
+[ESPHome web OTA guide](https://esphome.io/components/ota/web_server/).
 
 ## Pinout
 
