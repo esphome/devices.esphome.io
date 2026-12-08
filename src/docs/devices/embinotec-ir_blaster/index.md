@@ -22,5 +22,5 @@ Hardware is available at [embinotec.de/produkte/ir-blaster](https://www.embinote
 
 ## Configuration
 
-```yaml url=https://github.com/embinotec/embinotec-esphome-ir_blaster/blob/master/sanitized/esphome/embinotec/embinotec-ir_blaster.yaml
+```yaml url=https://github.com/embinotec/embinotec-esphome-ir_blaster/blob/master/sanitized/esphome/embinotec/embinotec-esphome-ir_blaster.yaml
 ```
