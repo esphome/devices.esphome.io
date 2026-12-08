@@ -33,6 +33,8 @@ On the `Z0-N-V1.2` revision, the `RX`, `TX`, `VCC`, and `GND` markings still ide
 This revision uses a BK7231N module. Use a 3.3 V serial interface and the
 [LibreTiny BK72xx serial flashing guide](https://docs.libretiny.eu/docs/platform/beken-72xx/#wiring).
 
+For units still on stock firmware, you may want to check out the [Cloudcutter Guide](https://devices.esphome.io/devices/tuya-cloudcutter/).
+
 For units already running ESPHome Kickstart with web OTA enabled, see the
 [ESPHome web OTA guide](https://esphome.io/components/ota/web_server/).
 
