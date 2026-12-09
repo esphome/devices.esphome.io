@@ -1,9 +1,9 @@
 wifi:
-  ssid: wifi_ssid
-  password:
+  ssid: "wifi_ssid"
+  password: "changeit"
   ap:
-    ssid: princess_heater_setup
-    password:
+    ssid: "princess_heater_setup"
+    password: "changeit"
   on_connect:
     then:
       - script.execute: wifi_connected
