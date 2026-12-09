@@ -34,7 +34,7 @@ This configuration updates the indicator automatically based on ESPHome Wi-Fi co
 
 ## Basic Configuration
 
-```yaml
+```yaml file=config.yaml
 esphome:
   name: princess-heater
   area: Living Room
@@ -121,3 +121,4 @@ script:
     then:
       - uart.write:
           data: [0x55,0xAA,0x00,0x03,0x00,0x01,0x00,0x03]
+```
