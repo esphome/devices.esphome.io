@@ -25,7 +25,7 @@ Status 0 = flashing Wi-Fi icon
 Status 2 = Wi-Fi icon off
 Status 3 = Wi-Fi icon on
 
-wifi_with_status_light_exmaple.yaml demonstrates how this can be used.
+wifi_with_status_light_example.yaml demonstrates how this can be used.
 
 ## UART Connection
 
