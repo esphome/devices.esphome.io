@@ -71,7 +71,7 @@ This repository contains device documentation for ESPHome-compatible devices. Wh
 
 8. **Markdown frontmatter**
    - ✅ The `title`, `date-published`, `type`, and `standard` data are required to be specified in the frontmatter
-   - ✅ `type`, `standard` and `board` values must come from `src/utils/validFrontmatter.ts`, and `date-published` must not be in the future
+   - ✅ `type`, `standard` and `board` values must come from `src/utils/validFrontmatter.ts`, and `date-published` must be a date that has already started somewhere in the world (up to UTC+14 is allowed, so the author's local date is fine)
    - ✅ Check the `date-published` markdown frontmatter and make sure it's in the format of `YYYY-MM-DD`.  If the month or day values are 1-9, it should be prefixed with a 0, for example: `2025-07-04`
 
 ### Made for ESPHome Devices (made-for-esphome: true)
