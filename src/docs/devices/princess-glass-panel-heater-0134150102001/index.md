@@ -23,7 +23,7 @@ Status 0 = flashing Wi-Fi icon
 Status 2 = Wi-Fi icon off
 Status 3 = Wi-Fi icon on
 
-This configuration updates the indicator automatically based on ESPHome Wi-Fi connectivity.
+wifi_with_status_light_exmaple.yaml demonstrates how this can be used.
 
 ## UART Connection
 
@@ -36,4 +36,6 @@ This configuration updates the indicator automatically based on ESPHome Wi-Fi co
 ## Basic Configuration
 
 ```yaml file=config.yaml
+```
+```yaml file=wifi_with_status_light_example.yaml
 ```
