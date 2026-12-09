@@ -12,7 +12,7 @@ made-for-esphome: true
 ![Front and rear views of the Athom Smart Plug EU V5](athom-smart-plug-eu-v5.jpg "Athom Smart Plug EU V5")
 
 The Athom Smart Plug EU V5 is a 16 A EU plug that comes with ESPHome preinstalled for local control in Home
-Assistant. Its ESP32-C5 supports 2.4 GHz and 5 GHz Wi-Fi 6, and the Bluetooth proxy is enabled by default. The
+Assistant. Its ESP32-C5 supports 2.4 GHz and 5 GHz Wi-Fi 6. The
 BL0942 metering chip measures voltage, current, power, frequency, and energy consumption.
 
 [Athom product page](https://www.athom.tech/blank-1/esp32-c5-dual-band-wi-fi-eu-plug-made-for-esphome)
