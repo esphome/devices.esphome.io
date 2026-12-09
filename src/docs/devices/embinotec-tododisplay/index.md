@@ -11,7 +11,8 @@ difficulty: 1
 
 ## Deine Liste jeder Zeit verfügbar
 
-Inhalte vom Kühlschrank, Gefrierschrank, Medikamentenschrank oder nur die täglichen Listen. Immer zur Hand, wenn man es braucht.
+Inhalte vom Kühlschrank, Gefrierschrank, Medikamentenschrank oder nur die täglichen Listen.
+Immer zur Hand, wenn man es braucht.
 Direkt die Elemente der Liste abharken.
 
 ![embinotec tododisplay](todo_display-callouts.png "todo display callouts")
