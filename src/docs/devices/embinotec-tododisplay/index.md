@@ -14,6 +14,7 @@ difficulty: 1
 Inhalte vom Kühlschrank, Gefrierschrank, Medikamentenschrank oder nur die täglichen Listen.
 Immer zur Hand, wenn man es braucht.
 Direkt die Elemente der Liste abharken.
+Keine App notwendig.
 
 ![embinotec tododisplay](todo_display-callouts.png "todo display callouts")
 
