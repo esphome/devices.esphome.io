@@ -1,7 +1,7 @@
 ---
 title: "Princess Glass Panel Heater 01.341501.02.001"
 date-published: 2026-12-09
-type: Miscellaneous Devices
+type: misc
 standard: uk
 board: ESP32
 ---
