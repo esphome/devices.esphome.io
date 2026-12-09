@@ -69,8 +69,6 @@ wifi:
     then:
       - script.execute: wifi_disconnected
 
-captive_portal:
-
 uart:
   id: heater_uart
   rx_pin: GPIO16
