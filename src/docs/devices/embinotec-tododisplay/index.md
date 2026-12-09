@@ -30,5 +30,5 @@ Direkt die Elemente der Liste abharken.
 
 ## Configuration
 
-```yaml url=https://github.com/embinotec/embinotec-esphome-tododisplay/blob/master/sanitized/esphome/embinotec-esphome-tododisplay.yaml
+```yaml url=https://github.com/embinotec/embinotec-esphome-tododisplay/blob/master/sanitized/esphome/embinotec/embinotec-esphome-tododisplay.yaml
 ```
