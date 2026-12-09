@@ -37,5 +37,6 @@ wifi_with_status_light_exmaple.yaml demonstrates how this can be used.
 
 ```yaml file=config.yaml
 ```
+
 ```yaml file=wifi_with_status_light_example.yaml
 ```
