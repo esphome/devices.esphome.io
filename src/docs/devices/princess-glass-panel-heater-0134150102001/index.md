@@ -3,14 +3,15 @@ title: "Princess Glass Panel Heater 01.341501.02.001"
 date-published: 2026-12-09
 type: misc
 standard: uk
-board: ESP32
+board: esp32
 ---
 
 ## Description
 
 This heater ships with an ESP32-based Wi-Fi module and a TuyaMCU-compatible controller.
 
-The original firmware communicates with the heater controller over UART on GPIO16 and GPIO17. Replacing the factory firmware with ESPHome restores local control without relying on the original cloud service.
+The original firmware communicates with the heater controller over UART on GPIO16 and GPIO17. 
+Replacing the factory firmware with ESPHome restores local control without relying on the original cloud service.
 
 All front-panel controls and display functions remain operational after flashing ESPHome.
 
@@ -53,12 +54,12 @@ ota:
     allow_partition_access: true
 
 wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
+  ssid: wifi_ssid
+  password: changeit
 
   ap:
     ssid: princess_heater_setup
-    password: !secret fallback_ap_password
+    password: changeit
 
   on_connect:
     then:
@@ -75,9 +76,6 @@ uart:
   rx_pin: GPIO16
   tx_pin: GPIO17
   baud_rate: 9600
-
-web_server:
-  version: 3
 
 tuya:
   uart_id: heater_uart
