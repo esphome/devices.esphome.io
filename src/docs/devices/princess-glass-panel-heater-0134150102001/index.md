@@ -10,7 +10,7 @@ board: esp32
 
 This heater ships with an ESP32-based Wi-Fi module and a TuyaMCU-compatible controller.
 
-The original firmware communicates with the heater controller over UART on GPIO16 and GPIO17. 
+The original firmware communicates with the heater controller over UART on GPIO16 and GPIO17.
 Replacing the factory firmware with ESPHome restores local control without relying on the original cloud service.
 
 All front-panel controls and display functions remain operational after flashing ESPHome.
