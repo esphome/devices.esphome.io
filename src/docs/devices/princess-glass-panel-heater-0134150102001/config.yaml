@@ -1,35 +1,8 @@
-esphome:
-  name: princess-heater
-  area: Living Room
-  friendly_name: Princess Heater
-
 esp32:
   board: esp32dev
 
 logger:
   baud_rate: 0
-
-api:
-
-ota:
-  - platform: esphome
-    allow_partition_access: true
-
-wifi:
-  ssid: wifi_ssid
-  password: changeit
-
-  ap:
-    ssid: princess_heater_setup
-    password: changeit
-
-  on_connect:
-    then:
-      - script.execute: wifi_connected
-
-  on_disconnect:
-    then:
-      - script.execute: wifi_disconnected
 
 uart:
   id: heater_uart
@@ -58,24 +31,13 @@ climate:
 
 select:
   - platform: tuya
-    name: "Power Level"
+    name: Power Level
     enum_datapoint: 7
     options:
-      0: "High"
-      1: "Low"
+      0: High
+      1: Low
 
 switch:
   - platform: tuya
-    name: "Child Lock"
+    name: Child Lock
     switch_datapoint: 2
-
-script:
-  - id: wifi_connected
-    then:
-      - uart.write:
-          data: [0x55,0xAA,0x00,0x03,0x00,0x01,0x03,0x06]
-
-  - id: wifi_disconnected
-    then:
-      - uart.write:
-          data: [0x55,0xAA,0x00,0x03,0x00,0x01,0x00,0x03]
