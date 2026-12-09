@@ -11,7 +11,8 @@ difficulty: 1
 
 ## Deine Liste jeder Zeit verfügbar
 
-Inhalte vom Kühlschrank, Gefrierschrank, Medikamentenschrank oder nur die täglichen Listen.
+Inhalte vom Kühlschrank, Gefrierschrank oder Medikamentenschrank anzeigen lassen.
+Tägliche Todo-Liste immer im Blick haben un verwalten.
 Immer zur Hand, wenn man es braucht.
 Direkt die Elemente der Liste abharken.
 Keine App notwendig.
