@@ -1,0 +1,109 @@
+name: Stale
+
+# Marks inactive issues and pull requests stale and closes them, and keeps the
+# `has-conflicts` label (with a request-changes review) on pull requests that
+# don't merge cleanly into main. The logic lives in the shared esphome/workflows
+# stale.yml; this file sets the schedule and the messages, then takes Made for
+# ESPHome PRs that now have conflicts out of the review queue.
+#
+# Conflicts are rechecked on every push to main (a merge can create or clear a
+# conflict in a PR nobody touched) and every 3 hours. The schedule covers what
+# a push run misses: merges made with GITHUB_TOKEN (Dependabot auto-merges)
+# start no workflow, and a conflict fixed on a PR's own branch is only seen
+# on the next scheduled or main push run.
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    # Full pass once a day
+    - cron: "30 0 * * *"
+    # Conflicts only, every 3 hours in between, so authors hear about new
+    # merge conflicts the same day
+    - cron: "30 3-21/3 * * *"
+  workflow_dispatch:
+
+# The reusable workflow authenticates as the ESPHome GitHub App, so GITHUB_TOKEN
+# needs no permissions there; the demote job grants its own.
+permissions: {}
+
+jobs:
+  stale:
+    name: Stale issues and pull requests
+    if: github.repository_owner == 'esphome'
+    # No GITHUB_TOKEN permissions: the reusable workflow mints an ESPHome
+    # GitHub App token so the labels, reviews, comments and closures come from
+    # esphome[bot] instead of github-actions[bot].
+    # yamllint disable-line rule:line-length
+    uses: esphome/workflows/.github/workflows/stale.yml@fa064249e84b22cd52372814b64fdcfad00f6188  # 2026.12.2
+    secrets:
+      ESPHOME_GITHUB_APP_PRIVATE_KEY: ${{ secrets.ESPHOME_GITHUB_APP_PRIVATE_KEY }}
+    with:
+      # Live only on main: a workflow_dispatch from any other branch is a dry run
+      dry-run: ${{ github.ref != 'refs/heads/main' }}
+      # Pushes and the conflicts-only cron above (must match it) only handle
+      # conflicts; the daily cron and workflow_dispatch run a full pass
+      conflicts-only: ${{ github.event_name == 'push' || github.event.schedule == '30 3-21/3 * * *' }}
+      days-before-stale: 90
+      days-before-stale-conflicting: 30
+      days-before-close: 7
+      stale-label: stale
+      exempt-label: not-stale
+      conflict-label: has-conflicts
+      stale-pr-message: >
+        There hasn't been any activity on this pull request recently. This
+        pull request has been automatically marked as stale because of that
+        and will be closed if no further activity occurs within 7 days.
+
+        If you are the author of this PR, please leave a comment if you want
+        to keep it open. Also, please merge the latest main branch into your
+        branch to ensure that it's up to date with the latest changes.
+
+        Thank you for your contribution!
+      conflict-pr-message: >
+        This pull request has merge conflicts. Please merge the latest main
+        branch into your branch to resolve them.
+      stale-conflicting-pr-message: >
+        The merge conflicts on this pull request have not been resolved for
+        30 days, so it has been marked as stale and will be closed if they
+        are not resolved within 7 days.
+
+        Please merge the latest main branch into your branch. Once the pull
+        request is mergeable again the stale label is removed.
+
+        Thank you for your contribution!
+      stale-issue-message: >
+        There hasn't been any activity on this issue recently, so it has been
+        automatically marked as stale and will be closed if no further
+        activity occurs within 7 days.
+
+        If the issue is still relevant, please leave a comment to keep it
+        open. Thank you for your contribution!
+
+  demote:
+    name: Demote conflicting Made for ESPHome PRs
+    needs: stale
+    # Same condition as the live (not dry-run) stale pass
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # to check out the script below
+      issues: write  # labels are an issues-level resource
+    steps:
+      # Checks out this repository's main (trusted) only to load the script;
+      # the job never runs pull request code.
+      - name: Checkout scripts
+        uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            .github/scripts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Remove the pending label from PRs with merge conflicts
+        uses: actions/github-script@v9.0.0
+        with:
+          script: |
+            const script = require('./.github/scripts/mfe-conflict-demote.cjs');
+            await script({ github, context, core });
