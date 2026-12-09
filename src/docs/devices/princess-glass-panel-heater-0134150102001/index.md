@@ -6,6 +6,8 @@ standard: uk
 board: esp32
 ---
 
+![Princess Glass Panel Heater](princess_panel_heater.jpg)
+
 ## Description
 
 This heater ships with an ESP32-based Wi-Fi module and a TuyaMCU-compatible controller.
