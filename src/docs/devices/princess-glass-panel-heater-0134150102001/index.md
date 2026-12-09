@@ -6,7 +6,7 @@ standard: uk
 board: esp32
 ---
 
-![Princess Glass Panel Heater](princess_panel_heater.jpg)
+![Princess Glass Panel Heater](princess_panel_heater.jpg "Princess Glass Panel Heater")
 
 ## Description
 
