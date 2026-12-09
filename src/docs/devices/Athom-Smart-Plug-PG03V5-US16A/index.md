@@ -12,8 +12,7 @@ made-for-esphome: true
 ![Front and rear views of the Athom Smart Plug US V5](athom-smart-plug-us-v5.jpg "Athom Smart Plug US V5")
 
 The Athom Smart Plug US V5 is a 16 A US plug marked IoTorero PG03V5. It comes with ESPHome preinstalled for
-local control in Home Assistant. Its ESP32-C5 supports 2.4 GHz and 5 GHz Wi-Fi 6, and the Bluetooth proxy is
-enabled by default. The BL0942 metering chip measures voltage, current, power, frequency, and energy consumption.
+local control in Home Assistant. Its ESP32-C5 supports 2.4 GHz and 5 GHz Wi-Fi 6. The BL0942 metering chip measures voltage, current, power, frequency, and energy consumption.
 
 [Athom product page](https://www.athom.tech/blank-1/esp32-c5-dual-band-wi-fi-us-plug-made-for-esphome)
 
