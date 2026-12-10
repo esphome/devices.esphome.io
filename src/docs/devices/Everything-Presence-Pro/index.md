@@ -52,7 +52,7 @@ Home Assistant using the built-in firmware update selectors — see the
 ## Support
 
 - [Shop](https://shop.everythingsmart.io/products/everything-presence-pro)
-- [Official Documentation](https://docs.everythingsmart.io/s/products/doc/everything-presence-pro-nh3fIXmow9)
+- [Official Documentation](https://docs.everythingsmart.io/docs/products/everything-presence-pro)
 - [GitHub](https://github.com/EverythingSmartHome/everything-presence-pro)
 - [YouTube](https://www.youtube.com/@EverythingSmartHome)
 - [Discord](https://discord.everythingsmarthome.co.uk/)
