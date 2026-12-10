@@ -1,0 +1,309 @@
+esphome:
+  name: lsc-ceiling-skyscape-light
+  friendly_name: LSC Ceiling Skyscape Light
+
+bk72xx:
+  board: generic-bk7238-tuya
+
+logger:
+
+globals:
+  - id: mcu_rgb_brightness
+    type: float
+    restore_value: false
+    initial_value: '-1.0f'
+
+# The BK7238 module communicates with the original Tuya MCU over UART.
+# P10 = RX, P11 = TX.
+uart:
+  rx_pin: P10
+  tx_pin: P11
+  baud_rate: 9600
+
+tuya:
+  id: tuya_mcu
+
+  on_datapoint_update:
+    # DP24 contains the separate RGB brightness in its HSV value field.
+    - sensor_datapoint: 24
+      datapoint_type: string
+      then:
+        - lambda: |-
+            if (x.size() != 12)
+              return;
+
+            auto value = parse_hex<uint16_t>(x.substr(8, 4));
+
+            if (!value.has_value() || *value > 1000)
+              return;
+
+            id(mcu_rgb_brightness) = *value / 1000.0f;
+
+    # DP22/23 and DP24 reports can select different ESPHome color modes
+    # during startup. Restore the actual mode once the reports have settled.
+    - sensor_datapoint: 21
+      datapoint_type: enum
+      then:
+        - if:
+            condition:
+              lambda: |-
+                static bool synchronized = false;
+
+                if (synchronized)
+                  return false;
+
+                if (x != 2 && x != 3)
+                  return false;
+
+                synchronized = true;
+                return true;
+
+            then:
+              - delay: 2s
+              - lambda: |-
+                  auto call = id(ceiling_light).make_call();
+
+                  if (x == 2) {
+                    call.set_color_mode(
+                      light::ColorMode::COLOR_TEMPERATURE
+                    );
+                  } else {
+                    call.set_color_mode(
+                      light::ColorMode::RGB
+                    );
+
+                    if (id(mcu_rgb_brightness) > 0.0f) {
+                      call.set_brightness(
+                        id(mcu_rgb_brightness)
+                      );
+                      call.set_color_brightness(1.0f);
+                    }
+                  }
+
+                  call.set_transition_length(0);
+                  call.perform();
+
+# Main RGB + CCT light.
+# DP20 = Master power
+# DP22 = Brightness, 10-1000
+# DP23 = Colour temperature, 0-1000
+# DP24 = RGB colour, HHHHSSSSVVVV
+# DP21 = Operating mode: 0 effects, 2 white/CCT, 3 RGB
+# DP54 = RGB output enable
+# DP63 = White output enable
+light:
+  - platform: tuya
+    name: "Ceiling Light"
+    id: ceiling_light
+
+    switch_datapoint: 20
+
+    dimmer_datapoint: 22
+    min_value: 10
+    max_value: 1000
+
+    color_temperature_datapoint: 23
+    color_temperature_max_value: 1000
+    cold_white_color_temperature: 6500 K
+    warm_white_color_temperature: 3000 K
+    color_temperature_invert: true
+
+    color_datapoint: 24
+    color_type: HSV
+    color_type_lowercase: true
+
+    color_interlock: true
+    default_transition_length: 0s
+
+    # Built-in Tuya MCU effects.
+    # DP21 = 0 selects the effect mode and DP64 selects the effect.
+    effects:
+      - lambda:
+          name: "Sunrise"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) {
+              id(tuya_mcu).set_boolean_datapoint_value(20, true);
+              id(tuya_mcu).set_enum_datapoint_value(21, 0);
+              id(tuya_mcu).force_set_raw_datapoint_value(
+                64, std::vector<uint8_t>{0x00, 0x01}
+              );
+            }
+
+      - lambda:
+          name: "Cloudy Blue Sky"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) {
+              id(tuya_mcu).set_boolean_datapoint_value(20, true);
+              id(tuya_mcu).set_enum_datapoint_value(21, 0);
+              id(tuya_mcu).force_set_raw_datapoint_value(
+                64, std::vector<uint8_t>{0x00, 0x03}
+              );
+            }
+
+      - lambda:
+          name: "Sunset"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) {
+              id(tuya_mcu).set_boolean_datapoint_value(20, true);
+              id(tuya_mcu).set_enum_datapoint_value(21, 0);
+              id(tuya_mcu).force_set_raw_datapoint_value(
+                64, std::vector<uint8_t>{0x00, 0x04}
+              );
+            }
+
+      - lambda:
+          name: "Afterglow"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) {
+              id(tuya_mcu).set_boolean_datapoint_value(20, true);
+              id(tuya_mcu).set_enum_datapoint_value(21, 0);
+              id(tuya_mcu).force_set_raw_datapoint_value(
+                64, std::vector<uint8_t>{0x00, 0x05}
+              );
+            }
+
+      - lambda:
+          name: "Tricolor"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) {
+              id(tuya_mcu).set_boolean_datapoint_value(20, true);
+              id(tuya_mcu).set_enum_datapoint_value(21, 0);
+              id(tuya_mcu).force_set_raw_datapoint_value(
+                64, std::vector<uint8_t>{0x00, 0x11}
+              );
+            }
+
+      - lambda:
+          name: "RGB Cycle High"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) {
+              id(tuya_mcu).set_boolean_datapoint_value(20, true);
+              id(tuya_mcu).set_enum_datapoint_value(21, 0);
+              id(tuya_mcu).force_set_raw_datapoint_value(
+                64, std::vector<uint8_t>{0x00, 0x12}
+              );
+            }
+
+      - lambda:
+          name: "RGB Cycle Low"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) {
+              id(tuya_mcu).set_boolean_datapoint_value(20, true);
+              id(tuya_mcu).set_enum_datapoint_value(21, 0);
+              id(tuya_mcu).force_set_raw_datapoint_value(
+                64, std::vector<uint8_t>{0x00, 0x14}
+              );
+            }
+
+      - lambda:
+          name: "Color Shift"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) {
+              id(tuya_mcu).set_boolean_datapoint_value(20, true);
+              id(tuya_mcu).set_enum_datapoint_value(21, 0);
+              id(tuya_mcu).force_set_raw_datapoint_value(
+                64, std::vector<uint8_t>{0x00, 0x15}
+              );
+            }
+
+    # Keep the Tuya MCU operating mode aligned with the RGB/CCT mode selected
+    # in Home Assistant. A normal light change also exits any active effect.
+    on_state:
+      - lambda: |-
+          static uint32_t last_effect = 0;
+          static light::LightColorValues effect_start_values;
+
+          uint32_t effect =
+            id(ceiling_light).get_current_effect_index();
+          const auto &values =
+            id(ceiling_light).remote_values;
+
+          if (effect != 0) {
+            if (effect != last_effect) {
+              last_effect = effect;
+              effect_start_values = values;
+              return;
+            }
+
+            // The tested MCU leaves these normal light values unchanged while
+            // its built-in effects run. Ignore unchanged effect/MCU reports,
+            // but exit the effect as soon as a normal light value changes.
+            bool normal_values_changed =
+              values.get_color_mode() !=
+                effect_start_values.get_color_mode() ||
+              fabsf(
+                values.get_brightness() -
+                effect_start_values.get_brightness()
+              ) > 0.001f ||
+              fabsf(
+                values.get_color_brightness() -
+                effect_start_values.get_color_brightness()
+              ) > 0.001f ||
+              fabsf(
+                values.get_red() -
+                effect_start_values.get_red()
+              ) > 0.001f ||
+              fabsf(
+                values.get_green() -
+                effect_start_values.get_green()
+              ) > 0.001f ||
+              fabsf(
+                values.get_blue() -
+                effect_start_values.get_blue()
+              ) > 0.001f ||
+              fabsf(
+                values.get_color_temperature() -
+                effect_start_values.get_color_temperature()
+              ) > 0.1f;
+
+            if (!normal_values_changed)
+              return;
+
+            auto call = id(ceiling_light).turn_on();
+            call.set_effect("None");
+            call.perform();
+            return;
+          }
+
+          last_effect = 0;
+
+          // Use the requested state, not the intermediate transition values.
+          if (!values.is_on())
+            return;
+
+          auto mode = values.get_color_mode();
+
+          if (mode == light::ColorMode::RGB) {
+            id(tuya_mcu).set_boolean_datapoint_value(54, true);
+            id(tuya_mcu).set_boolean_datapoint_value(63, false);
+            id(tuya_mcu).set_enum_datapoint_value(21, 3);
+          }
+
+          else if (
+            mode == light::ColorMode::COLOR_TEMPERATURE
+          ) {
+            id(tuya_mcu).set_boolean_datapoint_value(54, false);
+            id(tuya_mcu).set_boolean_datapoint_value(63, true);
+            id(tuya_mcu).set_enum_datapoint_value(21, 2);
+          }
+
+# DP26 is a countdown in seconds. Expose 0-240 minutes, with 0 cancelling
+# the countdown. The original 2 h and 4 h presets are 120 and 240 minutes.
+number:
+  - platform: tuya
+    name: "Off Timer"
+    number_datapoint: 26
+    min_value: 0
+    max_value: 240
+    step: 1
+    multiply: 60
+    unit_of_measurement: "min"
+    mode: box
