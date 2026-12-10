@@ -47,7 +47,8 @@ export async function getAllDevices(): Promise<DeviceEntry[]> {
   const entries = await getCollection("docs", (entry) =>
     entry.id.startsWith("devices/") &&
     entry.id !== "devices/adding-devices" &&
-    entry.id !== "devices/tuya-convert"
+    entry.id !== "devices/tuya-convert" &&
+    entry.id !== "devices/tuya-cloudcutter"
   );
   return entries.map(entryToDevice);
 }
