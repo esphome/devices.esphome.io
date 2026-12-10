@@ -1,0 +1,43 @@
+esphome:
+  name: "shelly-1-gen-3"
+
+esp32:
+  variant: esp32c3
+  flash_size: 8MB
+
+switch:
+  - platform: gpio
+    name: "Relay"
+    id: relay_1
+    pin: GPIO5
+    restore_mode: RESTORE_DEFAULT_OFF
+
+sensor:
+  - platform: internal_temperature
+    name: "Internal Temperature"
+
+binary_sensor:
+  - platform: gpio
+    name: "Switch Input"
+    pin:
+      number: GPIO10
+    filters:
+      - delayed_on_off: 50ms
+    on_press:
+      then:
+        - switch.toggle: relay_1
+
+  - platform: gpio
+    name: "Device Button"
+    pin:
+      number: GPIO4
+      inverted: true
+      mode: INPUT_PULLUP
+    on_press:
+      then:
+        - switch.toggle: relay_1
+
+status_led:
+  pin:
+    number: GPIO19
+    inverted: true
