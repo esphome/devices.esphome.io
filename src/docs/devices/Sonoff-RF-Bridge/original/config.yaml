@@ -1,0 +1,39 @@
+# Basic Config
+esphome:
+  name: sonoff-rf-bridge01
+
+esp8266:
+  board: esp01_1m
+
+logger:
+
+# Device Specific Config
+binary_sensor:
+  - platform: status
+    name: "RF Bridge Status"
+
+  # use esphome log viewer to get binary transmission for sensor state.
+
+  # use this for single state sensors (single trigger)
+  - platform: remote_receiver
+    name: "Sensor1"
+    rc_switch_raw:
+      code: '100110011100011010101001'
+      protocol: 1
+
+remote_receiver:
+  pin: 4
+  # dump: all
+  dump: rc_switch
+  filter: 100us
+  tolerance: 50%
+  idle: 2ms
+
+remote_transmitter:
+  pin: 5
+  carrier_duty_percent: 100%
+
+status_led:
+  pin:
+    number: GPIO13
+    inverted: yes

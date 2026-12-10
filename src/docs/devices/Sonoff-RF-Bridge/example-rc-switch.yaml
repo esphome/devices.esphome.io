@@ -1,0 +1,11 @@
+button:
+  - platform: template
+    name: Transmit Example RF Code
+    on_press:
+      - remote_transmitter.transmit_rc_switch_raw:
+          transmitter_id: rf_transmitter
+          code: '101010101010101010101010'
+          protocol: 1
+          repeat:
+            times: 5
+            wait_time: 10ms
