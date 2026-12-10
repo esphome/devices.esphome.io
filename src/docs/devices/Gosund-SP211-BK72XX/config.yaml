@@ -1,0 +1,124 @@
+# Gosund SP211 with Z0-N-V1.2 module and stock Tuya firmware 1.0.5.
+# The GPIO tables survived in flash and match the stock firmware backup.
+substitutions:
+  # Example factory calibration from one Z0-N-V1.2 unit.
+  tuya_kp: 17849
+  tuya_kv: 692
+  tuya_ki: 27540
+  tuya_ke: 1172
+
+  # Tuya stores reference periods in microseconds at 220.0 V, 0.392 A, and 86.4 W.
+  tuya_volts_per_hz: ${220.0 * tuya_kv / 1000000}
+  tuya_amps_per_hz: ${0.392 * tuya_ki / 1000000}
+  tuya_watts_per_hz: ${86.4 * tuya_kp / 1000000}
+  tuya_pulses_per_wh: ${2 * tuya_ke}
+
+  # Convert to the effective parameters used by ESPHome's hlw8012 BL0937 model.
+  meter_voltage_divider: ${tuya_volts_per_hz * 15397 / 1.218}
+  meter_current_resistor: ${1.218 / (94638 * tuya_amps_per_hz)}
+  meter_watts_per_hz: ${1.218 ** 2 * meter_voltage_divider / (1721506 * meter_current_resistor)}
+
+esphome:
+  name: sp211
+  friendly_name: Gosund SP211
+  min_version: 2026.11.0  # Uses the corrected BK72xx pulse counter.
+
+bk72xx:
+  board: generic-bk7231n-qfn32-tuya
+
+logger:
+  baud_rate: 0
+
+status_led:
+  pin:
+    number: P11
+    inverted: true
+
+output:
+  - platform: gpio
+    id: outlet_1_led
+    pin:
+      number: P6
+      inverted: true
+  - platform: gpio
+    id: outlet_2_led
+    pin:
+      number: P24
+      inverted: true
+
+switch:
+  - platform: gpio
+    id: outlet_1
+    name: Outlet 1
+    pin: P14
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - output.turn_on: outlet_1_led
+    on_turn_off:
+      - output.turn_off: outlet_1_led
+  - platform: gpio
+    id: outlet_2
+    name: Outlet 2
+    pin: P22
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - output.turn_on: outlet_2_led
+    on_turn_off:
+      - output.turn_off: outlet_2_led
+
+binary_sensor:
+  - platform: gpio
+    id: outlet_1_button
+    pin:
+      number: P26
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_press:
+      - switch.toggle: outlet_1
+  - platform: gpio
+    id: outlet_2_button
+    pin:
+      number: P7
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_press:
+      - switch.toggle: outlet_2
+
+sensor:
+  # One BL0937 measures the combined load. SEL low selects current.
+  - platform: hlw8012
+    model: BL0937
+    cf_pin:
+      number: P8
+      inverted: true
+    cf1_pin:
+      number: P9
+      inverted: true
+    sel_pin:
+      number: P10
+      inverted: true
+    update_interval: 5s
+    change_mode_every: 2
+
+    voltage_divider: ${meter_voltage_divider | round(6)}
+    current_resistor: ${meter_current_resistor | round(12)} ohm
+    voltage:
+      name: Voltage
+    current:
+      name: Current
+      accuracy_decimals: 3
+    power:
+      name: Power
+      filters:
+        - multiply: ${(tuya_watts_per_hz / meter_watts_per_hz) | round(9)}
+    energy:
+      name: Energy
+      unit_of_measurement: kWh
+      accuracy_decimals: 4
+      filters:
+        # Convert the component's uncorrected Wh to calibrated kWh.
+        - multiply: ${(3.6 / (tuya_pulses_per_wh * meter_watts_per_hz)) | round(12)}
