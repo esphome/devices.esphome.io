@@ -101,11 +101,11 @@ i2c:
   scl: P1.14
 
 spi:
-  id: radio_spi
-  interface: hardware
-  clk_pin: P0.11
-  mosi_pin: P1.09
-  miso_pin: P1.08
+  - id: radio_spi
+    interface: hardware
+    clk_pin: P0.11
+    mosi_pin: P1.09
+    miso_pin: P1.08
 
 uart:
   id: gnss_uart

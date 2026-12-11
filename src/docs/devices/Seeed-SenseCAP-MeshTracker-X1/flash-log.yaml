@@ -1,0 +1,48 @@
+# Writes the log to /x1.log in the 8 MB flash chip, keeping the previous 256 KB in /x1.log.1
+
+# Components still in open pull requests: the spi3 bus, the flash chip driver and LittleFS on nRF52
+external_components:
+  - source: github://pr#24204
+    components: [spi]
+  - source: github://pr#24205
+    components: [nor_flash]
+  - source: github://pr#24208
+    components: [littlefs]
+
+power_supply:
+  - id: flash_power
+    pin: P0.15
+    enable_on_boot: true
+
+# spi3 runs at up to 32 MHz; the X1 needs rx_delay 1 at that rate
+spi:
+  - id: flash_spi
+    interface: spi3
+    clk_pin: P0.19
+    mosi_pin: P0.21
+    miso_pin: P0.22
+    rx_delay: 1
+
+storage:
+  - platform: nor_flash
+    id: flash
+    spi_id: flash_spi
+    cs_pin: P0.20
+    wp_pin: P0.23
+    hold_pin: P1.00
+    data_rate: 32MHz
+
+filesystem:
+  - platform: littlefs
+    id: flash_fs
+    storage_id: flash
+    format_if_mount_failed: true
+
+file:
+  - id: log_file
+    filesystem_id: flash_fs
+    path: /x1.log
+    logger:
+      level: INFO
+      time_id: gnss_time
+      max_size: 256KB

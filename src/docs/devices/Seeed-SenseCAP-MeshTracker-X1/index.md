@@ -51,10 +51,17 @@ version.
 | P0.12 | LR2021 CS                                                  |
 | P0.13 | GNSS UART TX                                               |
 | P0.14 | GNSS UART RX                                               |
+| P0.15 | Flash chip power                                           |
+| P0.19 | Flash SPI CLK                                              |
+| P0.20 | Flash CS                                                   |
+| P0.21 | Flash SPI MOSI (IO0)                                       |
+| P0.22 | Flash SPI MISO (IO1)                                       |
+| P0.23 | Flash WP (IO2)                                             |
 | P0.24 | RGB LED green                                              |
 | P0.25 | Buzzer (passive, PWM)                                      |
 | P0.28 | RGB LED blue                                               |
 | P0.30 | GNSS awake (high)                                          |
+| P1.00 | Flash HOLD (IO3)                                           |
 | P1.01 | LR2021 IRQ (DIO8)                                          |
 | P1.03 | Charging (active low)                                      |
 | P1.04 | Charged (active low)                                       |
@@ -98,4 +105,17 @@ The fix, pressure and battery voltage are logged every 5 seconds. The LED flashe
 and twice without, green with a good battery and red with a low one, then blue while BLE is connected.
 
 ```yaml file=gnss-ble.yaml
+```
+
+## Log file in the flash chip
+
+The X1 has an 8 MB GigaDevice flash chip on its own SPI bus, powered from P0.15. This example writes the log to
+`/x1.log` in a LittleFS filesystem on the chip. When the file reaches 256 KB, it is renamed to `/x1.log.1` and a new
+file is started. The chip is formatted at the first boot. Each line starts with the GNSS time once there is a fix,
+and with the seconds since boot before that.
+
+The second SPI bus, the flash chip driver and LittleFS on nRF52 are still in pull requests, which the example loads
+with `external_components`.
+
+```yaml file=flash-log.yaml
 ```
