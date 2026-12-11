@@ -1,0 +1,19 @@
+# Battery level from the open circuit voltage, by the Meshtastic table (100% to 0% in 10% steps)
+sensor:
+  - platform: copy
+    source_id: battery_voltage
+    id: battery_level
+    name: Battery level
+    device_class: battery
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    filters:
+      - lambda: |-
+          static const float ocv[] = {4.290, 4.118, 4.002, 3.889, 3.798, 3.728, 3.677, 3.643, 3.594, 3.500, 3.100};
+          if (x >= ocv[0])
+            return 100.0f;
+          for (int i = 1; i < 11; i++) {
+            if (x >= ocv[i])
+              return 100.0f - 10.0f * (i - (x - ocv[i]) / (ocv[i - 1] - ocv[i]));
+          }
+          return 0.0f;

@@ -1,0 +1,24 @@
+# A click buzzes; a 6 s hold powers the X1 off once the button is released, and a press wakes it
+deep_sleep:
+  id: power_off
+
+binary_sensor:
+  - id: !extend user_button
+    on_click:
+      min_length: 50ms
+      max_length: 1s
+      then:
+        - drv2605.play: 47
+    on_multi_click:
+      - timing:
+          - ON for at least 6s
+        then:
+          - drv2605.play:
+              sequence: [47, wait: 200ms, 47]
+          # A held button would wake it at once
+          - wait_until:
+              binary_sensor.is_off: user_button
+          - delay: 500ms
+          - lambda: |-
+              nrf_gpio_cfg_sense_input(NRF_GPIO_PIN_MAP(0, 6), NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_HIGH);
+          - deep_sleep.enter: power_off
