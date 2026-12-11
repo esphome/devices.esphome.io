@@ -1,16 +1,6 @@
 esphome:
   name: meshtracker-x1
   friendly_name: MeshTracker X1
-  includes:
-    - <hal/nrf_gpio.h>
-  on_boot:
-    # P1.07 powers the sensors, the buzzer and the I2C pull-ups, so it is set before the I2C bus starts
-    - priority: 1100
-      then:
-        - lambda: |-
-            nrf_gpio_cfg_output(NRF_GPIO_PIN_MAP(1, 7));
-            nrf_gpio_pin_set(NRF_GPIO_PIN_MAP(1, 7));
-            delay(10);
 
 # The application starts at 0x27000, after SoftDevice S140 v7
 nrf52:
@@ -28,13 +18,13 @@ external_components:
 logger:
   hardware_uart: USB_CDC
 
-switch:
-  - platform: gpio
-    id: sensor_power
-    name: Sensor power
+# Powers the sensors, the buzzer and the I2C pull-ups; it is switched on before the I2C bus is set up
+power_supply:
+  - id: sensor_power
     pin: P1.07
-    restore_mode: ALWAYS_ON
-    internal: true
+    enable_on_boot: true
+
+switch:
   - platform: gpio
     id: gnss_power
     name: GNSS power

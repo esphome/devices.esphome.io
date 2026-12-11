@@ -1,4 +1,8 @@
 # A click buzzes; a 6 s hold powers the X1 off once the button is released, and a press wakes it
+esphome:
+  includes:
+    - <hal/nrf_gpio.h>
+
 deep_sleep:
   id: power_off
 
