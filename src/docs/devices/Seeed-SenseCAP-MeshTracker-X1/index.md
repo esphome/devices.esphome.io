@@ -90,3 +90,12 @@ The battery level is estimated from the battery voltage.
 
 ```yaml file=battery-level.yaml
 ```
+
+## GNSS over BLE
+
+The GNSS NMEA sentences are streamed over BLE (Nordic UART Service), so a phone app can read them away from USB.
+The fix, pressure and battery voltage are logged every 5 seconds. The LED flashes every 3 seconds: once with a fix
+and twice without, green with a good battery and red with a low one, then blue while BLE is connected.
+
+```yaml file=gnss-ble.yaml
+```
