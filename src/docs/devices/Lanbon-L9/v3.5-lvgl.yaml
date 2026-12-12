@@ -1,0 +1,588 @@
+# Full LVGL + XBR818 proximity wake + sensitivity presets for Lanbon L9
+# board revision L9-HS_CB_V3.5 (ESP32-D0WD-V3 / ESP32-WROVER-IE).
+
+esphome:
+  name: lanbon-l9
+  friendly_name: Lanbon L9
+  on_boot:
+    priority: -100
+    then:
+      # Apply the restored backlight brightness immediately at boot instead of
+      # staying at full brightness until the first wake event.
+      - script.execute: wake_screen
+      # Stock firmware writes the radar registers ~8.7 s after app start.
+      - delay: 8s
+      - script.execute: xbr818_init
+
+esp32:
+  board: esp-wrover-kit
+  framework:
+    type: esp-idf
+    advanced:
+      flash_chip: generic
+      minimum_chip_revision: "3.1"
+      sram1_as_iram: true
+
+psram:
+  mode: quad
+  speed: 80MHz
+
+logger:
+  level: INFO
+  baud_rate: 115200
+  hardware_uart: UART0
+
+wifi:
+  ap: {}
+
+globals:
+  # Resolved sensitivity, derived from the select entity below. Kept in globals
+  # because ESPHome's template select runs `set_action` BEFORE publish_state,
+  # so reading the entity from inside it returns the previous option.
+  # 768 / 70 == stock "Medium".
+  - id: prox_thr
+    type: int
+    restore_value: true
+    initial_value: '768'
+  - id: prox_light
+    type: int
+    restore_value: true
+    initial_value: '70'
+
+# ---------------------------------------------------------------------------
+# Time (syncs from Home Assistant for the header clock)
+# ---------------------------------------------------------------------------
+time:
+  - platform: homeassistant
+    id: ha_time
+    on_time_sync:
+      - script.execute: update_clock_label
+    on_time:
+      - seconds: 0
+        minutes: "*"
+        then:
+          - script.execute: update_clock_label
+
+# ---------------------------------------------------------------------------
+# Backlight
+# ---------------------------------------------------------------------------
+output:
+  - platform: ledc
+    id: lcd_backlight_output
+    pin:
+      number: GPIO21
+      inverted: false
+
+light:
+  - platform: monochromatic
+    id: display_backlight
+    name: "Display Backlight"
+    output: lcd_backlight_output
+    restore_mode: ALWAYS_ON
+    default_transition_length: 250ms
+
+number:
+  - platform: template
+    id: backlight_brightness_setting
+    name: "Display Backlight Brightness"
+    icon: mdi:brightness-6
+    min_value: 5
+    max_value: 100
+    step: 5
+    unit_of_measurement: "%"
+    optimistic: true
+    restore_value: true
+    initial_value: 85
+    mode: slider
+    set_action:
+      - lvgl.resume:
+      - lvgl.widget.redraw:
+      - light.turn_on:
+          id: display_backlight
+          brightness: !lambda "return x / 100.0f;"
+
+# ---------------------------------------------------------------------------
+# Radar sensitivity presets
+#
+#   preset   stock gainIdx   threshold 0x18/0x19   light 0x0E
+#   Low            5              0x0600               50
+#   Medium         4              0x0300               70
+#   High           3              0x0080               50
+# ---------------------------------------------------------------------------
+select:
+  - platform: template
+    id: proximity_sensitivity
+    name: "Proximity Sensitivity"
+    icon: mdi:tune-vertical
+    optimistic: true
+    restore_value: true
+    initial_option: "Medium"
+    entity_category: config
+    options:
+      - "Low"
+      - "Medium"
+      - "High"
+    set_action:
+      - lambda: |-
+          // `x` is an esphome::StringRef here, not a std::string.
+          std::string o = x;
+          if (o == "Low") {
+            id(prox_thr) = 0x0600; id(prox_light) = 50;
+          } else if (o == "High") {
+            id(prox_thr) = 0x0080; id(prox_light) = 50;
+          } else {
+            id(prox_thr) = 0x0300; id(prox_light) = 70;
+          }
+      - script.execute: xbr818_apply_preset
+
+# ---------------------------------------------------------------------------
+# Display (ST7789V, single SPI)
+# ---------------------------------------------------------------------------
+spi:
+  id: display_spi
+  clk_pin: GPIO26
+  mosi_pin: GPIO14
+
+display:
+  - platform: mipi_spi
+    id: my_display
+    model: ST7789V
+    spi_id: display_spi
+    bus_mode: single
+    dc_pin: GPIO27
+    cs_pin: GPIO25
+    # Do NOT set reset_pin to GPIO4 — GPIO4 is the touchscreen I2C SDA line.
+    dimensions:
+      width: 170
+      height: 320
+      offset_width: 35
+      offset_height: 0
+    invert_colors: true
+    data_rate: 40MHz
+    color_depth: 16BIT
+    color_order: BGR
+    auto_clear_enabled: false
+    update_interval: never
+
+# ---------------------------------------------------------------------------
+# I2C bus - shared by the touchscreen (0x38) and the radar (0x71)
+# ---------------------------------------------------------------------------
+i2c:
+  - id: touchscreen_i2c
+    sda: GPIO4
+    scl:
+      number: GPIO0
+      ignore_strapping_warning: true
+    frequency: 50kHz
+
+touchscreen:
+  - platform: ft63x6
+    id: my_touchscreen
+    display: my_display
+    i2c_id: touchscreen_i2c
+    calibration:
+      x_min: 0
+      y_min: 0
+      x_max: 169
+      y_max: 319
+    on_release:
+      - script.execute: touch_hold
+      - if:
+          condition: lvgl.is_paused
+          then:
+            - script.execute: wake_screen
+
+# ---------------------------------------------------------------------------
+# Proximity radar
+# ---------------------------------------------------------------------------
+binary_sensor:
+  - platform: gpio
+    id: proximity_sensor
+    name: "Proximity Sensor"
+    pin:
+      number: GPIO15
+      ignore_strapping_warning: true
+      mode:
+        input: true
+        pullup: false
+        pulldown: true
+    device_class: occupancy
+    filters:
+      - delayed_on: 100ms
+      # Screen stays on for 10 s after the last motion
+      - delayed_off: 10s
+    on_press:
+      - if:
+          condition:
+            switch.is_on: proximity_wake_enabled
+          then:
+            - script.execute: wake_screen
+    on_release:
+      - if:
+          condition:
+            and:
+              - switch.is_on: proximity_wake_enabled
+              - not:
+                  script.is_running: touch_hold
+          then:
+            - light.turn_off: display_backlight
+            - lvgl.pause:
+
+# ---------------------------------------------------------------------------
+# Relays & config switches
+# ---------------------------------------------------------------------------
+switch:
+  - platform: gpio
+    id: relay_1
+    name: "Relay 1"
+    pin: GPIO32
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - lvgl.widget.update:
+          id: btn_relay_1
+          state:
+            checked: true
+    on_turn_off:
+      - lvgl.widget.update:
+          id: btn_relay_1
+          state:
+            checked: false
+
+  - platform: gpio
+    id: relay_2
+    name: "Relay 2"
+    pin: GPIO33
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - lvgl.widget.update:
+          id: btn_relay_2
+          state:
+            checked: true
+    on_turn_off:
+      - lvgl.widget.update:
+          id: btn_relay_2
+          state:
+            checked: false
+
+  # Allows disabling wake-on-approach (e.g. overnight on a bedside unit)
+  - platform: template
+    id: proximity_wake_enabled
+    name: "Proximity Wake"
+    icon: mdi:radar
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+
+# ---------------------------------------------------------------------------
+# Diagnostics
+# ---------------------------------------------------------------------------
+sensor:
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    entity_category: diagnostic
+
+  - platform: uptime
+    name: "Uptime"
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: template
+    id: xbr818_status
+    name: "XBR818 Status"
+    entity_category: diagnostic
+
+button:
+  - platform: template
+    name: "Dump XBR818 Registers"
+    entity_category: diagnostic
+    on_press:
+      - lambda: |-
+          for (uint8_t r = 0x00; r <= 0x2F; r++) {
+            uint8_t v = 0xFF;
+            for (int a = 0; a < 3; a++) {
+              if (id(touchscreen_i2c).write_readv(0x71, &r, 1, &v, 1) == esphome::i2c::ERROR_OK) break;
+              delayMicroseconds(500);
+            }
+            ESP_LOGI("xbr818", "reg %02X = %02X", r, v);
+          }
+
+# ---------------------------------------------------------------------------
+# Scripts
+# ---------------------------------------------------------------------------
+script:
+  # XBR818 init - exact replica of the Lanbon stock firmware sequence.
+  - id: xbr818_init
+    mode: restart
+    then:
+      - lambda: |-
+          auto wreg = [](uint8_t reg, uint8_t val) -> bool {
+            uint8_t buf[2] = {reg, val};
+            for (int a = 0; a < 5; a++) {
+              if (id(touchscreen_i2c).write(0x71, buf, 2) == esphome::i2c::ERROR_OK) return true;
+              delayMicroseconds(500);
+            }
+            return false;
+          };
+          auto rreg = [](uint8_t reg, uint8_t *out) -> bool {
+            for (int a = 0; a < 5; a++) {
+              if (id(touchscreen_i2c).write_readv(0x71, &reg, 1, out, 1) == esphome::i2c::ERROR_OK) return true;
+              delayMicroseconds(500);
+            }
+            return false;
+          };
+
+          uint8_t probe = 0xFF;
+          bool present = rreg(0x23, &probe);
+
+          bool ok = present;
+          ok &= wreg(0x23, 0xC0);   // IO_VAL=t3_int_irq, INT_IRQ=io_value_out
+          ok &= wreg(0x02, 0x8C);
+          ok &= wreg(0x03, 0x30);   // RF power: TPOWER_0 (max) + mixer trim 3
+          ok &= wreg(0x04, 0xA0);   // PSM_CONTINUOUS (not pulsed)
+          ok &= wreg(0x1C, 0x55);
+          ok &= wreg(0x0B, 0x12);
+          ok &= wreg(0x2A, 0x0C);
+          ok &= wreg(0x11, 0x85);
+          ok &= wreg(0x12, 0x10);
+          ok &= wreg(0x1D, 0x80);   // DELAY_TIME 0x003E80 = 16000 -> 0.500 s
+          ok &= wreg(0x1E, 0x3E);
+          ok &= wreg(0x1F, 0x00);
+          ok &= wreg(0x20, 0x00);   // LOCK_TIME  0x00FA00 = 64000 -> 2.000 s
+          ok &= wreg(0x21, 0xFA);
+          ok &= wreg(0x22, 0x00);
+          ok &= wreg(0x24, 0x60);
+          ok &= wreg(0x1A, 0x00);   // THRESHOLD_NOISE 0x0200 = 512
+          ok &= wreg(0x1B, 0x02);
+          ok &= wreg(0x13, 0x61);   // I2C_OUT
+
+          uint16_t thr = (uint16_t) id(prox_thr);
+          uint8_t  lt  = (uint8_t)  id(prox_light);
+          ok &= wreg(0x18, (uint8_t)(thr & 0xFF));
+          ok &= wreg(0x19, (uint8_t)(thr >> 8));
+          ok &= wreg(0x0E, lt);
+
+          char msg[96];
+          snprintf(msg, sizeof(msg), "INIT:%s probe=%02X thr=%04X light=%u",
+                   ok ? "OK" : "FAIL", probe, thr, lt);
+          ESP_LOGI("xbr818", "%s", msg);
+          id(xbr818_status).publish_state(msg);
+
+  # Runtime sensitivity change: writes only the six registers stock updates
+  # when sensitivity is adjusted while running.
+  - id: xbr818_apply_preset
+    mode: restart
+    then:
+      - lambda: |-
+          uint16_t thr = (uint16_t) id(prox_thr);
+          uint8_t  lt  = (uint8_t)  id(prox_light);
+          auto wreg = [](uint8_t reg, uint8_t val) -> bool {
+            uint8_t b[2] = {reg, val};
+            for (int a = 0; a < 5; a++) {
+              if (id(touchscreen_i2c).write(0x71, b, 2) == esphome::i2c::ERROR_OK) return true;
+              delayMicroseconds(500);
+            }
+            return false;
+          };
+          bool ok = true;
+          ok &= wreg(0x18, (uint8_t)(thr & 0xFF));
+          ok &= wreg(0x19, (uint8_t)(thr >> 8));
+          ok &= wreg(0x0E, lt);
+          ok &= wreg(0x1D, 0x80);
+          ok &= wreg(0x1E, 0x3E);
+          ok &= wreg(0x1F, 0x00);
+          char msg[64];
+          snprintf(msg, sizeof(msg), "PRESET:%s thr=%04X light=%u",
+                   ok ? "OK" : "FAIL", thr, lt);
+          if (ok) {
+            ESP_LOGI("xbr818", "%s", msg);
+          } else {
+            ESP_LOGW("xbr818", "%s", msg);
+          }
+          id(xbr818_status).publish_state(msg);
+
+  - id: touch_hold
+    mode: restart
+    then:
+      - delay: 15s
+
+  - id: wake_screen
+    mode: restart
+    then:
+      - lvgl.resume:
+      - lvgl.widget.redraw:
+      - light.turn_on:
+          id: display_backlight
+          brightness: !lambda "return id(backlight_brightness_setting).state / 100.0f;"
+
+  - id: update_clock_label
+    then:
+      - if:
+          condition:
+            lambda: "return id(ha_time).now().is_valid();"
+          then:
+            - lvgl.label.update:
+                id: lbl_time
+                text: !lambda |-
+                  char buf[16];
+                  id(ha_time).now().strftime(buf, sizeof(buf), "%I:%M%p");
+                  if (buf[0] == '0') return std::string(buf + 1);
+                  return std::string(buf);
+
+# ---------------------------------------------------------------------------
+# Fonts & basic LVGL 170x320 UI
+# ---------------------------------------------------------------------------
+font:
+  - file: "gfonts://Inter@600"
+    id: font_title
+    size: 14
+    bpp: 4
+  - file: "gfonts://Inter@400"
+    id: font_sub
+    size: 11
+    bpp: 4
+
+lvgl:
+  displays:
+    - my_display
+  touchscreens:
+    - my_touchscreen
+  buffer_size: 25%
+  bg_color: 0x0F141C
+  default_font: font_sub
+  log_level: WARN
+
+  on_idle:
+    timeout: 30s
+    then:
+      # Only blank the screen when the radar isn't holding it awake, or when
+      # proximity wake is disabled (so touch wake still times out normally).
+      - if:
+          condition:
+            or:
+              - switch.is_off: proximity_wake_enabled
+              - binary_sensor.is_off: proximity_sensor
+          then:
+            - light.turn_off: display_backlight
+            - lvgl.pause:
+
+  theme:
+    button:
+      bg_color: 0x161E2B
+      bg_opa: COVER
+      border_color: 0x263244
+      border_width: 1
+      radius: 8
+      text_color: 0xF1F5F9
+      pad_all: 6
+      checked:
+        bg_color: 0x1E293B
+        border_color: 0x38BDF8
+        border_width: 2
+
+  pages:
+    - id: main_page
+      bg_color: 0x0F141C
+      scrollable: false
+      widgets:
+        # Header Bar
+        - obj:
+            x: 0
+            y: 0
+            width: 170
+            height: 24
+            bg_color: 0x0F141C
+            bg_opa: COVER
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+            widgets:
+              - label:
+                  id: lbl_time
+                  align: LEFT_MID
+                  x: 8
+                  text: "--:--"
+                  text_color: 0x94A3B8
+                  text_font: font_sub
+              - label:
+                  align: RIGHT_MID
+                  x: -8
+                  text: "Lanbon L9"
+                  text_color: 0x94A3B8
+                  text_font: font_sub
+
+        # Relay 1 Toggle Button
+        - button:
+            id: btn_relay_1
+            x: 8
+            y: 32
+            width: 154
+            height: 76
+            checkable: true
+            on_click:
+              - switch.toggle: relay_1
+            widgets:
+              - label:
+                  align: CENTER
+                  y: -8
+                  text: "Relay 1"
+                  text_font: font_title
+              - label:
+                  align: CENTER
+                  y: 12
+                  text: "GPIO32"
+                  text_color: 0x94A3B8
+
+        # Relay 2 Toggle Button
+        - button:
+            id: btn_relay_2
+            x: 8
+            y: 118
+            width: 154
+            height: 76
+            checkable: true
+            on_click:
+              - switch.toggle: relay_2
+            widgets:
+              - label:
+                  align: CENTER
+                  y: -8
+                  text: "Relay 2"
+                  text_font: font_title
+              - label:
+                  align: CENTER
+                  y: 12
+                  text: "GPIO33"
+                  text_color: 0x94A3B8
+
+        # Example Home Assistant Action Button
+        - button:
+            id: btn_ha_example
+            x: 8
+            y: 204
+            width: 154
+            height: 76
+            on_click:
+              - homeassistant.action:
+                  action: light.toggle
+                  data:
+                    entity_id: light.example_room_light
+            widgets:
+              - label:
+                  align: CENTER
+                  y: -8
+                  text: "HA Light"
+                  text_font: font_title
+              - label:
+                  align: CENTER
+                  y: 12
+                  text: "Example Action"
+                  text_color: 0x94A3B8
+
+        # Footer
+        - label:
+            align: BOTTOM_MID
+            y: -10
+            text: "L9_HS_CB_V3.5"
+            text_color: 0x64748B
+            text_font: font_sub
