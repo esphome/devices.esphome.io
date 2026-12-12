@@ -49,6 +49,17 @@ out through the handles to reach the control board. The device
 annotated photos of every step, the UART pads, and the alternative of wiring in a
 replacement ESP32 rather than reflashing the original.
 
+### GPIO Pinout
+
+| Pin | Function |
+|-----|----------|
+| `GPIO16` | UART RX — MCU TX to ESP RX |
+| `GPIO17` | UART TX — ESP TX to MCU RX |
+| `TXD0` / `RXD0` | Flashing UART, on the header labelled `TXD` / `RXD` |
+| `GPIO0` (`IO0`) | Hold to GND while powering on to enter the bootloader |
+
+The MCU link is 115200 8N1.
+
 Take a backup of the stock firmware before writing anything over it.
 
 ## Basic Configuration
