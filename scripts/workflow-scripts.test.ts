@@ -22,6 +22,7 @@ const feedbackScript = require("../.github/scripts/mfe-review-feedback.cjs");
 const commandScript = require("../.github/scripts/mfe-review-command.cjs");
 const intakeScript = require("../.github/scripts/mfe-intake.cjs");
 const promoteScript = require("../.github/scripts/mfe-promote.cjs");
+const demoteScript = require("../.github/scripts/mfe-conflict-demote.cjs");
 
 type Call = { method: string; args: unknown };
 
@@ -778,14 +779,17 @@ type PullRequest = {
   head?: { sha: string };
   labels?: { name: string }[];
   user?: { type: string };
+  mergeable?: boolean | null;
 };
 
-// Mock for the promote script. `pr` seeds pulls.get, `checks` seeds
+// Mock for the promote script. `pr` seeds pulls.get (`prs` seeds successive
+// calls, the last one repeating), `checks` seeds
 // paginate(checks.listForRef), `events` seeds paginate(issues.listEvents) and
 // `removeError` makes removeLabel throw with that HTTP status.
 function makePromoteGithub(
   opts: {
     pr?: PullRequest;
+    prs?: PullRequest[];
     checks?: CheckRun[];
     events?: unknown[];
     removeError?: number;
@@ -814,6 +818,7 @@ function makePromoteGithub(
         list: Object.assign(() => {}, { _kind: "pulls" }),
         get: async (args: unknown) => {
           calls.push({ method: "pulls.get", args });
+          if (opts.prs) return { data: opts.prs.length > 1 ? opts.prs.shift() : opts.prs[0] };
           return { data: opts.pr ?? makePr([]) };
         },
         requestReviewers: async (args: unknown) => {
@@ -845,9 +850,10 @@ function makePromoteGithub(
 
 function makePr(
   labelNames: string[],
-  extra: { state?: string; draft?: boolean; authorType?: string } = {}
+  extra: { state?: string; draft?: boolean; authorType?: string; mergeable?: boolean | null } = {}
 ): PullRequest {
   return {
+    mergeable: extra.mergeable === undefined ? true : extra.mergeable,
     number: 42,
     state: extra.state ?? "open",
     draft: extra.draft ?? false,
@@ -1024,16 +1030,236 @@ test("promote: no check runs at all is not a pass", async () => {
   assert.equal(calls.filter((c) => c.method === "removeLabel").length, 1);
 });
 
-test("promote: a passing conflict check alone is not a pass", async () => {
+test("promote: merge conflicts remove the pending label from a green PR", async () => {
   withPrNumber("42");
+  const infos: string[] = [];
+  const core = { ...freshCore(), info: (m: string) => infos.push(m) };
   const { github, calls } = makePromoteGithub({
-    pr: makePr([MFE], { draft: true }),
-    checks: [{ ...ga("completed", "success"), name: "Merge conflicts" }],
+    pr: makePr([MFE, PENDING], { mergeable: false }),
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  const removed = calls.filter((c) => c.method === "removeLabel");
+  assert.equal(removed.length, 1);
+  assert.equal((removed[0].args as { name: string }).name, PENDING);
+  assert.ok(infos.some((m) => m.includes("merge conflicts, removed")));
+});
+
+test("promote: merge conflicts keep a green bot draft a draft", async () => {
+  withPrNumber("42");
+  const infos: string[] = [];
+  const core = { ...freshCore(), info: (m: string) => infos.push(m) };
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE], { draft: true, mergeable: false }),
+    checks: [ga("completed", "success")],
     events: draftedBy("Bot"),
   });
-  await promoteScript({ github, context, core: freshCore() });
+  await promoteScript({ github, context, core });
   assert.equal(calls.filter((c) => c.method === "graphql").length, 0);
   assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.ok(infos.some((m) => m.includes("merge conflicts on PR #42")));
+});
+
+// Records the delays the promote script waits for, without waiting.
+function fakeSleep() {
+  const waits: number[] = [];
+  return { waits, sleep: async (ms: number) => void waits.push(ms) };
+}
+
+test("promote: a green PR waits for unknown mergeability, then is promoted", async () => {
+  withPrNumber("42");
+  const { waits, sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    prs: [
+      makePr([MFE], { mergeable: null }),
+      makePr([MFE], { mergeable: null }),
+      makePr([MFE], { mergeable: true }),
+    ],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(waits.length, 2);
+  assert.equal(calls.filter((c) => c.method === "pulls.get").length, 3);
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
+});
+
+test("promote: mergeability found to be a conflict after waiting holds the PR back", async () => {
+  withPrNumber("42");
+  const { sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE, PENDING], { mergeable: null }), makePr([MFE, PENDING], { mergeable: false })],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.equal(calls.filter((c) => c.method === "removeLabel").length, 1);
+});
+
+test("promote: mergeability still unknown after the retries leaves the PR as it is", async () => {
+  withPrNumber("42");
+  const infos: string[] = [];
+  const core = { ...freshCore(), info: (m: string) => infos.push(m) };
+  const { waits, sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE, PENDING], { draft: true, mergeable: null }),
+    checks: [ga("completed", "success")],
+    events: draftedBy("Bot"),
+  });
+  await promoteScript({ github, context, core, sleep });
+  assert.deepEqual(waits, [3000, 3000, 3000, 3000, 3000]);
+  assert.equal(calls.filter((c) => c.method === "pulls.get").length, 6);
+  assert.equal(calls.filter((c) => c.method === "graphql").length, 0);
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.equal(calls.filter((c) => c.method === "removeLabel").length, 0);
+  assert.ok(infos.some((m) => m.includes("leaving it as it is")));
+});
+
+test("promote: a head that moves while waiting for mergeability is left alone", async () => {
+  withPrNumber("42");
+  const { sleep } = fakeSleep();
+  const moved = { ...makePr([MFE], { mergeable: true }), head: { sha: "sha2" } };
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE], { mergeable: null }), moved],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.equal(calls.filter((c) => c.method === "removeLabel").length, 0);
+});
+
+test("promote: a PR that loses made-for-esphome while waiting is left alone", async () => {
+  withPrNumber("42");
+  const { sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE], { mergeable: null }), makePr([], { mergeable: true })],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+});
+
+test("promote: a pending label added while waiting is not added again", async () => {
+  withPrNumber("42");
+  const { sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE], { mergeable: null }), makePr([MFE, PENDING], { mergeable: true })],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+});
+
+test("promote: failing checks do not wait for unknown mergeability", async () => {
+  withPrNumber("42");
+  const { waits, sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE, PENDING], { mergeable: null }),
+    checks: [ga("completed", "failure")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(waits.length, 0);
+  assert.equal(calls.filter((c) => c.method === "removeLabel").length, 1);
+});
+
+test("promote: by default it really waits before asking for mergeability again", async () => {
+  withPrNumber("42");
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE], { mergeable: null }), makePr([MFE], { mergeable: true })],
+    checks: [ga("completed", "success")],
+  });
+  const started = Date.now();
+  await promoteScript({ github, context, core: freshCore() });
+  assert.ok(Date.now() - started >= 2900);
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
+});
+
+test("promote: a retired Merge conflicts check no longer counts", async () => {
+  withPrNumber("42");
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE]),
+    checks: [
+      ga("completed", "success"),
+      { ...ga("completed", "failure"), name: "Merge conflicts" },
+    ],
+  });
+  await promoteScript({ github, context, core: freshCore() });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
+});
+
+test("promote: a retired Merge conflicts check alone is not a pass", async () => {
+  withPrNumber("42");
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE]),
+    checks: [{ ...ga("completed", "success"), name: "Merge conflicts" }],
+  });
+  await promoteScript({ github, context, core: freshCore() });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+});
+
+// --- conflict demote script --------------------------------------------------
+
+// Mock for the demote script: `items` seeds paginate(issues.listForRepo).
+function makeDemoteGithub(items: unknown[], removeError?: number) {
+  const calls: Call[] = [];
+  const listForRepo = () => {};
+  const github = {
+    paginate: async (fn: unknown, args: unknown) => {
+      assert.equal(fn, listForRepo);
+      calls.push({ method: "listForRepo", args });
+      return items;
+    },
+    rest: {
+      issues: {
+        listForRepo,
+        removeLabel: async (args: unknown) => {
+          calls.push({ method: "removeLabel", args });
+          if (removeError) {
+            throw Object.assign(new Error("removeLabel failed"), { status: removeError });
+          }
+          return { data: {} };
+        },
+      },
+    },
+  };
+  return { github, calls };
+}
+
+test("demote: removes the pending label from conflicting pull requests only", async () => {
+  const { github, calls } = makeDemoteGithub([
+    { number: 7, pull_request: {} },
+    { number: 8 }, // an issue that happens to carry both labels
+    { number: 9, pull_request: {} },
+  ]);
+  await demoteScript({ github, context, core: freshCore() });
+  const list = calls.find((c) => c.method === "listForRepo");
+  assert.deepEqual(list?.args, {
+    owner: "esphome",
+    repo: "esphome-devices",
+    state: "open",
+    labels: "has-conflicts,made-for-esphome-pending",
+    per_page: 100,
+  });
+  const removed = calls.filter((c) => c.method === "removeLabel").map((c) => c.args);
+  assert.deepEqual(
+    removed.map((a) => (a as { issue_number: number }).issue_number),
+    [7, 9]
+  );
+  assert.ok(removed.every((a) => (a as { name: string }).name === PENDING));
+});
+
+test("demote: nothing to do when no pull request has both labels", async () => {
+  const infos: string[] = [];
+  const core = { ...freshCore(), info: (m: string) => infos.push(m) };
+  const { github, calls } = makeDemoteGithub([]);
+  await demoteScript({ github, context, core });
+  assert.equal(calls.filter((c) => c.method === "removeLabel").length, 0);
+  assert.ok(infos[0].startsWith("No open pull request"));
+});
+
+test("demote: a label already gone (404) is not an error", async () => {
+  const { github } = makeDemoteGithub([{ number: 7, pull_request: {} }], 404);
+  await demoteScript({ github, context, core: freshCore() });
 });
 
 test("promote: non-Actions check runs are ignored", async () => {
