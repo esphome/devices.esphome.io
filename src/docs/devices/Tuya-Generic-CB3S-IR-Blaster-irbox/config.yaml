@@ -1,0 +1,19 @@
+esphome:
+  name: ir-blaster
+  friendly_name: IR blaster
+
+bk72xx:
+  board: generic-bk7231n-qfn32-tuya
+
+logger:
+
+remote_transmitter:
+  id: ir_tx
+  pin: P7 # the IR LEDs; not P26 as the factory configuration says
+  carrier_duty_percent: 50%
+
+# An infrared emitter entity for Home Assistant's infrared integrations
+infrared:
+  - platform: ir_rf_proxy
+    name: IR emitter
+    remote_transmitter_id: ir_tx
