@@ -1,0 +1,46 @@
+# Set the offset and its time constant from Home Assistant. Both are saved on the
+# XIAO and written to the sensor again after every change.
+number:
+  - platform: template
+    id: t_offset
+    name: Temperature offset
+    icon: mdi:thermometer-minus
+    entity_category: config
+    unit_of_measurement: "°C"
+    mode: box
+    min_value: -10
+    max_value: 10
+    step: 0.05
+    initial_value: -5.0
+    optimistic: true
+    restore_value: true
+    on_value:
+      - lambda: |-
+          id(star).set_offset(x);
+          id(star).request_write();
+
+  - platform: template
+    id: t_tau
+    name: Offset time constant
+    icon: mdi:timer-sand
+    entity_category: config
+    unit_of_measurement: s
+    mode: box
+    min_value: 0
+    max_value: 7200
+    step: 60
+    initial_value: 1500
+    optimistic: true
+    restore_value: true
+    on_value:
+      - lambda: |-
+          id(star).set_time_constant((uint32_t) x);
+          id(star).request_write();
+
+button:
+  - platform: template
+    name: Write offset now
+    icon: mdi:send
+    entity_category: config
+    on_press:
+      - lambda: id(star).request_write();
