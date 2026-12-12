@@ -2,7 +2,7 @@ esphome:
   name: levoit-vital100s
   friendly_name: Levoit Vital 100S
   name_add_mac_suffix: true
-  min_version: 2026.5.3
+  min_version: 2026.6.0
   platformio_options:
     # The stock ESP32-C3-SOLO-1 needs these; esp32-c3-devkitm-1 defaults to
     # QIO at 80 MHz, which builds fine but can fail to boot on the original
@@ -23,7 +23,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/tuct/levoit
-      ref: 1.4.3
+      ref: 1.10.0
     components: [levoit]
 
 wifi:

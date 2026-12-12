@@ -44,6 +44,20 @@ The top cover pries off to expose the PCB — no screws to start with. The devic
 the case without breaking the hooks, the UART pad locations, and the alternative of
 wiring in a replacement ESP32 rather than reflashing the original.
 
+### GPIO Pinout
+
+The stock module is an ESP32-C3-SOLO-1.
+
+| Pin | Function |
+|-----|----------|
+| `GPIO18` | UART RX — MCU TX to ESP RX, module pin 27 (test pad TP64, TP54 on some boards) |
+| `GPIO19` | UART TX — ESP TX to MCU RX, module pin 28 (test pad TP57) |
+| `TXD0` / `RXD0` | Flashing UART, on the debug header |
+| `IO0` | Debug header pin 6; hold to GND while powering on to enter the bootloader |
+
+The MCU link is 115200 8N1. GPIO18 / GPIO19 are the C3's USB pins, so ESPHome warns
+that USB-Serial-JTAG uses them; that is expected here.
+
 Take a backup of the stock firmware before writing anything over it.
 
 ## Basic Configuration
