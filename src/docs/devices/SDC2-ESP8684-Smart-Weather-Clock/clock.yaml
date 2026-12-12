@@ -119,7 +119,7 @@ display:
       it.print(cx, cy + rn, id(font_num), white, TextAlign::CENTER, "6");
       it.print(cx - rn, cy, id(font_num), white, TextAlign::CENTER, "9");
 
-      it.image(cx, cy - 24, id(center_icon), ImageAlign::CENTER, ring);
+      it.image(cx, cy - 24, id(center_icon), ImageAlign::CENTER, ring, face);
       if (id(ip_addr).has_state())
         it.print(cx, cy + 38, id(font_ip), white, TextAlign::CENTER, id(ip_addr).state.c_str());
 
