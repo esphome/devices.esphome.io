@@ -4,7 +4,7 @@ date-published: 2026-09-11
 type: misc
 standard: eu, uk
 board: esp32
-made-for-esphome: False
+made-for-esphome: false
 difficulty: 4
 project-url: https://github.com/tuct/levoit/tree/main/devices/philips-900-series
 alias:
