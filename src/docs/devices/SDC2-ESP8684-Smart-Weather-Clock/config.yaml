@@ -16,8 +16,6 @@ logger:
 wifi:
   ap: {}
 
-captive_portal:
-
 binary_sensor:
   - platform: gpio
     name: "Button"
