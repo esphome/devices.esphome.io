@@ -38,6 +38,8 @@ Flashed over UART0 of the WL2S module:
 - Patch the ltchiptool transfer baud rate to 114500 and flash with `ltchiptool flash write -B 114500 ...`
   (details in [ltchiptool#102](https://github.com/libretiny-eu/ltchiptool/issues/102)).
 
+## Product Images
+
 ![Board](board.jpg "Board")
 
 ![WL2S module with test pads](module.jpg "WL2S module with test pads")
