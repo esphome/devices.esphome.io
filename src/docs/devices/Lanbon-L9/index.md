@@ -8,19 +8,34 @@ made-for-esphome: false
 difficulty: 2
 ---
 
-![Lanbon L9 US](lanbon-l9.jpeg)
+![Lanbon L9 US](lanbon-l9.jpeg "Lanbon L9 US")
 
-## Drivers
+The Lanbon L9 (US) is a wall light switch with a 170×320 capacitive touchscreen, relays, power monitoring, and an
+on-board mmWave presence sensor. At least two hardware revisions exist with completely different MCU modules, display
+interfaces, and pinouts:
+
+- **ESP32-S3 Revision:** Uses an `ESP32-S3-WROOM-1U` module with an 8-bit `i80` (octal) display, a MoreSense
+  `MS10-3007D26M4` presence sensor, and a single load relay.
+- **V3.5 Revision (`L9-HS_CB_V3.5`, 2-load):** Uses an `ESP32-WROVER-IE` (`ESP32-D0WD-V3`) module with a single-SPI
+  display, a Phosense `XBR818` I²C proximity radar, dual relays, and an `HLW8012` power meter.
+
+Check the PCB silkscreen inside your switch before selecting a configuration.
+
+---
+
+## ESP32-S3 Revision
+
+### Drivers
 
 - Processor: ESP32-S3-WROOM-1U
 - Touchscreen: FT6336U
 - Display: ST7789V2
-- mmWave Prescence: MoreSense 10G Hand Sweeping Series MS10-3007D26M4
+- mmWave Presence: MoreSense 10G Hand Sweeping Series MS10-3007D26M4
 - Power Sensor: HLW8012 (CF pin only)
 
-## GPIO Pinout
+### GPIO Pinout
 
-### i80 Display
+#### i80 Display
 
 | Pin    | Function  |
 | ------ | --------- |
@@ -38,14 +53,14 @@ difficulty: 2
 | GPIO3  | Data D7   |
 | GPIO4  | Reset Pin |
 
-### I²C (used for touchscreen)
+#### I²C (used for touchscreen)
 
 | Pin    | Function |
 | ------ | -------- |
 | GPIO0  | i2c SCL  |
-| GPIO35 | i2c SCA  |
+| GPIO35 | i2c SDA  |
 
-### General Purpose IO
+#### General Purpose IO
 
 | Pin    | Function                                       |
 | ------ | ---------------------------------------------- |
@@ -56,159 +71,34 @@ difficulty: 2
 | GPIO2  | mmWave Proximity Sensor (output, unknown)      |
 | GPIO1  | mmWave Proximity Sensor (output, unknown)      |
 
-Note, programming the proximity sensor for different sensitivity, etc. is not yet possible.
+Note: programming the proximity sensor for different sensitivity is not yet possible on this revision.
 
-## How to Flash
+### How to Flash
 
-1. Open the switch, by removing the 4 small screws in the corners, or by prying the back cover (newer model).
-1. The front part of the switch should "pop off", with a small amount of pressure.
-1. Connect a USB level shifter to the pin header on the front panel, using the pinout below. Note, you must provide 5v
-   power, while the Tx/Rx pins use a 3.3v level.
-1. Connect the GPIO0 pin to ground to put the ESP32 into the flash boot mode.
-1. Once flashed, the screen should power up and display ESPHome, while powered via the 5v supply.
+1. Open the switch by removing the 4 small screws in the corners, or by prying the back cover (newer model).
+2. The front part of the switch should "pop off" with a small amount of pressure.
+3. Connect a USB level shifter to the pin header on the front panel using the pinout below. Note that you must provide
+   5 V power, while the TX/RX pins use a 3.3 V level.
+4. Connect the `GPIO0` pin to ground to put the ESP32 into flash boot mode.
+5. Once flashed, the screen should power up and display ESPHome while powered via the 5 V supply.
 
-![Lanbon L9 US Header](lanbon-l9-header.png)
+![Lanbon L9 US Header](lanbon-l9-header.png "Lanbon L9 US 12-pin header pinout")
 
-## Example Configuration
+### Example Configuration
 
-Below is a hardware only configuration, that enables the display with the ESPHome test card, along with the power meter,
-relay, and proximity sensor.
+Below is a hardware-only configuration that enables the display with the ESPHome test card, along with the power meter,
+relay, and proximity sensor. Add your own `wifi:` credentials, `api:`, and `ota:` sections before flashing.
 
-```yaml
-esphome:
-  name: lanbon-l9
-  friendly_name: Lanbon L9
-
-esp32:
-  variant: esp32s3
-  framework:
-    type: esp-idf
-
-logger:
-  level: DEBUG
-  baud_rate: 115200
-  hardware_uart: UART0
-
-api:
-  encryption:
-    key: !secret api_key
-
-ota:
-  - platform: esphome
-    password: !secret ota_password
-
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-
-psram:
-  mode: octal
-  speed: 80MHz
-
-output:
-  - platform: ledc
-    id: lcd_backlight_output
-    pin:
-      number: GPIO42
-      inverted: false
-
-light:
-  - platform: monochromatic
-    output: lcd_backlight_output
-    name: Display Backlight
-    id: display_backlight
-    restore_mode: ALWAYS_ON
-
-spi:
-  type: octal
-  id: display_spi
-  clk_pin: GPIO21
-  data_pins:
-    - GPIO6
-    - GPIO7
-    - GPIO15
-    - GPIO16
-    - GPIO10
-    - GPIO9
-    - GPIO46
-    - GPIO3
-
-display:
-  - platform: mipi_spi
-    id: my_display
-    model: st7789v
-    spi_id: display_spi
-    bus_mode: octal
-    dc_pin: GPIO17
-    reset_pin: GPIO4
-    dimensions:
-      height: 320
-      width: 170
-      offset_height: 0
-      offset_width: 35
-    invert_colors: true
-    show_test_card: true
-    data_rate: 4MHz
-    color_depth: 16BIT
-    color_order: BGR
-    auto_clear_enabled: false
-    update_interval: 250ms
-
-i2c:
-  - id: touchscreen_i2c
-    scl:
-      number: GPIO0
-      ignore_strapping_warning: true
-    sda:
-      number: GPIO35
-
-touchscreen:
-  - platform: ft63x6
-    id: my_touchscreen
-    display: my_display
-    i2c_id: touchscreen_i2c
-    calibration:
-      x_min: 0
-      y_min: 0
-      x_max: 169
-      y_max: 319
-
-sensor:
-  - platform: pulse_meter
-    name: Power
-    id: power_pulse_meter
-    pin: GPIO5
-    unit_of_measurement: "W"
-    device_class: power
-    state_class: measurement
-    internal_filter_mode: PULSE
-    accuracy_decimals: 1
-    filters:
-      - filter_out: nan
-      - throttle: 15s
-      - multiply: 0.0813287514318442 # Calibration may be needed
-
-binary_sensor:
-  - platform: gpio
-    name: Proximity Sensor
-    id: proximity_sensor
-    pin: GPIO11
-
-switch:
-  - platform: gpio
-    name: Relay
-    id: relay
-    pin:
-      number: GPIO36
+```yaml file=config.yaml
 ```
 
-## Detailed Configuration with LVGL
+### Detailed Configuration with LVGL
 
-![Lanbon L9 with ESPHome](lanbon-l9-esphome.png)
+![Lanbon L9 with ESPHome](lanbon-l9-esphome.png "Lanbon L9 running ESPHome LVGL")
 
-The following configuration implements the following features and examples from the LVGL component.
+The following configuration implements these features and examples from the LVGL component:
 
-- Button with status update based on load relay gpio
+- Button with status update based on load relay GPIO
 - Screen time-out (backlight) and activation via touch or proximity
 - Load power measurement via HLW8012
 - Anti-burn
@@ -216,337 +106,108 @@ The following configuration implements the following features and examples from 
 - Header label showing current time via SNTP
 - Footer for page navigation
 
-```yaml
-esphome:
-  name: lanbon-l9
-  friendly_name: Lanbon L9
+Add your own `wifi:` credentials and `ota:` section before flashing.
 
-esp32:
-  variant: esp32s3
-  framework:
-    type: esp-idf
+```yaml file=lvgl.yaml
+```
 
-# Enable logging
-logger:
-  level: DEBUG
-  baud_rate: 115200
-  hardware_uart: UART0
+---
 
-# Enable Home Assistant API
-api:
-  encryption:
-    key: !secret api_key
-  reboot_timeout: 0s
-  on_client_connected:
-    - lvgl.label.update:
-        id: label_apistatus
-        text_color: 0x00FF00
-  on_client_disconnected:
-    - lvgl.label.update:
-        id: label_apistatus
-        text_color: 0xFF0000
+## V3.5 Revision (`L9-HS_CB_V3.5`)
 
-ota:
-  - platform: esphome
-    password: !secret ota_password
+![Lanbon L9 V3.5 logic board PCB](lanbon-l9-v3.5-pcb.jpg "Lanbon L9 V3.5 logic board PCB and 12-pin header pinout")
 
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
+![Lanbon L9 V3.5 power board](lanbon-l9-v3.5-power-board.jpg "Lanbon L9 V3.5 power board L9-HS_MB_V3.3")
 
-psram:
-  speed: 80MHz
+Newer 2-load US units carry logic board silkscreen `L9-HS_CB_V3.5 (20260326)` paired with power board `L9-HS_MB_V3.3`.
+Instead of an ESP32-S3 and 8-bit `i80` display, this revision uses a standard dual-core `ESP32-WROVER-IE` module, a
+single-SPI `ST7789V` display, and an I²C-configured `XBR818` radar ASIC.
 
-time:
-  - platform: sntp
-    id: my_sntp
-    timezone: America/New_York
-    on_time:
-      - hours: 23,4
-        minutes: 5
-        seconds: 0
-        then:
-          - switch.turn_on: switch_antiburn
-      - hours: 23,4
-        minutes: 35
-        seconds: 0
-        then:
-          - switch.turn_off: switch_antiburn
-      - seconds: 0
-        minutes: "*"
-        then:
-          - lvgl.label.update:
-              id: label_time
-              text:
-                time_format: "%l:%M %p"
-                time: my_sntp
+### V3.5 Drivers
 
-output:
-  - platform: ledc
-    id: lcd_backlight_output
-    pin:
-      number: GPIO42
-      inverted: false
+- Processor: `ESP32-WROVER-IE` (`ESP32-D0WD-V3` rev `3.1`, 16 MB flash, 8 MB Quad PSRAM @ 80 MHz, external u.FL
+  antenna)
+- Touchscreen: `FT6336U` (I²C address `0x38`)
+- Display: `ST7789V` (170×320, single SPI @ 40 MHz)
+- mmWave Presence: Phosense `XBR818` (`XBR818LP6`, 10.525 GHz, I²C address `0x71`, detection output on `GPIO15`)
+- Relays: Dual 5 V relays (`GPIO32`, `GPIO33`)
+- Power Sensor: `HLW8012` (CF pulse pin on `GPIO35`, uncalibrated/optional)
 
-light:
-  - platform: monochromatic
-    output: lcd_backlight_output
-    name: Display Backlight
-    id: display_backlight
-    restore_mode: ALWAYS_ON
+### V3.5 GPIO Pinout
 
-spi:
-  type: octal
-  id: display_spi
-  clk_pin: GPIO21
-  data_pins:
-    - GPIO6
-    - GPIO7
-    - GPIO15
-    - GPIO16
-    - GPIO10
-    - GPIO9
-    - GPIO46
-    - GPIO3
+#### SPI Display
 
-display:
-  - platform: mipi_spi
-    id: my_display
-    model: st7789v
-    spi_id: display_spi
-    bus_mode: octal
-    dc_pin: GPIO17
-    reset_pin: GPIO4
-    dimensions:
-      height: 320
-      width: 170
-      offset_height: 0
-      offset_width: 35
-    invert_colors: true
-    show_test_card: false
-    data_rate: 4MHz
-    color_depth: 16BIT
-    color_order: BGR
-    auto_clear_enabled: false
-    update_interval: 250ms
+| Pin    | Function | Notes                                           |
+| ------ | -------- | ----------------------------------------------- |
+| GPIO26 | SPI CLK  |                                                 |
+| GPIO14 | SPI MOSI |                                                 |
+| GPIO27 | DC Pin   |                                                 |
+| GPIO25 | CS Pin   |                                                 |
+| —      | Reset    | Do not assign `GPIO4`; it is shared as I²C SDA. |
 
-i2c:
-  - id: touchscreen_i2c
-    scl:
-      number: GPIO0
-      ignore_strapping_warning: true
-    sda:
-      number: GPIO35
+#### I²C (shared by touchscreen and XBR818 radar, 50 kHz)
 
-touchscreen:
-  - platform: ft63x6
-    id: my_touchscreen
-    display: my_display
-    i2c_id: touchscreen_i2c
-    calibration:
-      x_min: 0
-      y_min: 0
-      x_max: 169
-      y_max: 319
-    on_release:
-      - if:
-          condition: lvgl.is_paused
-          then:
-            - if:
-                condition: lvgl.is_paused
-                then:
-                  - logger.log: "LVGL resuming due to screen touch."
-                  - lvgl.resume:
-                  - lvgl.widget.redraw:
-                  - light.turn_on: display_backlight
+| Pin   | Function | Notes                                        |
+| ----- | -------- | -------------------------------------------- |
+| GPIO4 | I²C SDA  | Shared between `FT6336U` (`0x38`) & `XBR818` |
+| GPIO0 | I²C SCL  | Boot strapping pin (`ignore_strapping_warning`) |
 
-sensor:
-  - platform: wifi_signal
-    name: Wifi Signal
-    update_interval: 60s
-    entity_category: diagnostic
+#### V3.5 General Purpose IO
 
-  - platform: uptime
-    name: Uptime
-    entity_category: diagnostic
+| Pin    | Function                             | Notes                                    |
+| ------ | ------------------------------------ | ---------------------------------------- |
+| GPIO21 | LCD Backlight (output, ledc)         | Active-high PWM                          |
+| GPIO15 | XBR818 Radar Output (input)          | Active-high; configure internal pulldown |
+| GPIO32 | Relay 1 (output, switch)             |                                          |
+| GPIO33 | Relay 2 (output, switch)             |                                          |
+| GPIO35 | HLW8012 CF Pin (input, pulse_meter)  | Uncalibrated / omitted in base examples  |
 
-  - platform: pulse_meter
-    name: Power
-    id: power_pulse_meter
-    pin: GPIO5
-    unit_of_measurement: "W"
-    device_class: power
-    state_class: measurement
-    internal_filter_mode: PULSE
-    accuracy_decimals: 1
-    filters:
-      - filter_out: nan
-      - throttle: 15s
-      - multiply: 0.0813287514318442 # Calibration may be needed
+### XBR818 Proximity Radar (`0x71`)
 
-binary_sensor:
-  - platform: gpio
-    name: Proximity Sensor
-    id: proximity_sensor
-    pin: GPIO11
-    on_press:
-      then:
-        - if:
-            condition: lvgl.is_paused
-            then:
-              - logger.log: "LVGL resuming due to proximity sensor."
-              - lvgl.resume:
-              - lvgl.widget.redraw:
-              - light.turn_on: display_backlight
+Unlike the older revision's UART/GPIO radar, the `U3` (`XBR818LP6`) chip on V3.5 must be initialized over I²C at `0x71`
+after boot before `GPIO15` will report motion:
 
-switch:
-  - platform: gpio
-    name: Relay
-    id: relay
-    pin:
-      number: GPIO36
-    on_turn_on:
-      - lvgl.widget.update:
-          id: light_switch
-          state:
-            checked: true
-      - lvgl.label.update:
-          id: label_light_switch
-          text: "\U000F06E9"
-          text_color: 0xFFEE00
-    on_turn_off:
-      - lvgl.widget.update:
-          id: light_switch
-          state:
-            checked: false
-      - lvgl.label.update:
-          id: label_light_switch
-          text: "\U000F0336"
-          text_color: 0xFFFFFF
+- **Register `0x23` must be `0xC0`:** Bits `[0:3]` configure `IO_VAL` and bits `[4:7]` configure `INT_IRQ`. Most public
+  XBR818 drivers (including Zephyr) write `0x0C` (`io_value_out` on `IO_VAL`), which drives the unused pin on this PCB.
+  Writing `0xC0` routes `io_value_out` to `INT_IRQ`, which is wired to `GPIO15`.
+- **Single boot initialization:** The stock firmware runs the initialization sequence once (~8 s after boot) and reads
+  motion strictly from `GPIO15` afterwards without I²C polling.
+- **Sensitivity presets:** Adjusting sensitivity updates the 16-bit little-endian threshold in `0x18`/`0x19` and the
+  ambient-light gate in `0x0E` (lower threshold = higher sensitivity):
+  - **Low:** threshold `0x0600` (1536), light `50`
+  - **Medium:** threshold `0x0300` (768), light `70` (stock default)
+  - **High:** threshold `0x0080` (128), light `50`
 
-  - platform: template
-    name: Antiburn
-    id: switch_antiburn
-    icon: mdi:television-shimmer
-    optimistic: true
-    entity_category: "config"
-    turn_on_action:
-      - logger.log: "Starting Antiburn"
-      - if:
-          condition: lvgl.is_paused
-          then:
-            - lvgl.resume:
-            - lvgl.widget.redraw:
-      - lvgl.pause:
-          show_snow: true
-      - light.turn_off: display_backlight
-    turn_off_action:
-      - logger.log: "Stopping Antiburn"
-      - if:
-          condition: lvgl.is_paused
-          then:
-            - lvgl.resume:
-            - lvgl.widget.redraw:
+### How to Flash (V3.5)
 
-font:
-  - file: "https://github.com/Pictogrammers/pictogrammers.github.io/raw/refs/heads/main/@mdi/font/7.4.47/fonts/materialdesignicons-webfont.ttf"
-    id: mdi_icons
-    bpp: 4
-    size: 52
-    glyphs: ["\U000F0336", "\U000F06E9"]
+1. Separate the front display housing from the rear power module.
+2. On `L9-HS_CB_V3.5` (oriented upright with the `UP` arrow at the top), the 12-pin (2×6) female header sits in the
+   bottom-right corner of the PCB rather than next to the ESP32 shield, with the pinout annotated in the logic board
+   photo above (`GND`, `5V`, `3.3V`, `TX`, `RX`, and `GPIO0` on pin 12). Four labeled serial pads (`GND`, `RX`, `TX`,
+   `3.3V`) are also exposed in the top-left corner.
+3. Connect your USB-to-UART adapter (`3.3 V` logic levels; cross `TX`/`RX` on pins 9/11, connect `GND` on pin 1 and
+   `5 V` on pin 7) and pull `GPIO0` (pin 12 on the 12-pin female header) to `GND` at power-up to enter flash mode. The
+   board generates its own `3.3 V` rail on pin 8 when powered from `5 V`, so do not connect external `3.3 V` at the same
+   time.
+4. Always back up the stock 16 MB flash before writing custom firmware.
+5. Flash ESPHome and remove the `GPIO0` jumper after flashing (`GPIO0` is also I²C SCL, so the touchscreen and radar
+   will not respond while `GPIO0` is grounded).
 
-lvgl:
-  displays:
-    - my_display
-  touchscreens:
-    - my_touchscreen
-  buffer_size: 25%
-  log_level: WARN
-  on_idle:
-    timeout: 30s
-    then:
-      - logger.log: "LVGL is idle"
-      - light.turn_off: display_backlight
-      - lvgl.pause:
-  style_definitions:
-    - id: header_footer
-      bg_color: 0x2F8CD8
-      bg_grad_color: 0x005782
-      bg_grad_dir: VER
-      bg_opa: COVER
-      border_opa: TRANSP
-      radius: 0
-      pad_all: 0
-      pad_row: 0
-      pad_column: 0
-      border_color: 0x0077b3
-      text_color: 0xFFFFFF
-      width: 100%
-      height: 30
-  top_layer:
-    widgets:
-      - obj:
-          align: TOP_MID
-          styles: header_footer
-          widgets:
-            - label:
-                text:
-                  time_format: "%l:%M %p"
-                  time: my_sntp
-                id: label_time
-                align: CENTER
-                text_align: CENTER
-                text_color: 0xFFFFFF
-            - label:
-                text: "\uF1EB"
-                id: label_apistatus
-                align: top_right
-                x: -2
-                y: 7
-                text_align: right
-                text_color: 0xFFFFFF
-      - buttonmatrix:
-          align: bottom_mid
-          styles: header_footer
-          pad_all: 0
-          outline_width: 0
-          id: top_layer
-          items:
-            styles: header_footer
-          rows:
-            - buttons:
-                - id: page_prev
-                  text: "\uF053"
-                  on_press:
-                    then:
-                      lvgl.page.previous:
-                - id: page_home
-                  text: "\uF015"
-                  on_press:
-                    then:
-                      lvgl.page.show: page_light_switch
-                - id: page_next
-                  text: "\uF054"
-                  on_press:
-                    then:
-                      lvgl.page.next:
-  pages:
-    - id: page_light_switch
-      widgets:
-        - button:
-            x: 35
-            y: 60
-            width: 100
-            height: 200
-            id: light_switch
-            checkable: true
-            on_click:
-              switch.toggle: relay
-            widgets:
-              - label:
-                  id: label_light_switch
-                  align: CENTER
-                  text: "\U000F0336"
-                  text_align: CENTER
-                  text_font: mdi_icons
+### V3.5 Base Configuration
+
+This hardware-only configuration sets up the `ESP32-WROVER-IE`, single-SPI display (with test card), `FT6336U` touch,
+dual relays, `GPIO15` proximity input, and the stock-equivalent `XBR818` boot initialization. Add your own `wifi:`
+credentials, `api:`, and `ota:` sections before flashing.
+
+```yaml file=v3.5-config.yaml
+```
+
+### V3.5 Detailed Configuration with LVGL
+
+The full configuration below adds an LVGL 170×320 interface with relay controls, an example Home Assistant action
+button, backlight brightness slider, wake-on-approach, and a **Proximity Sensitivity** selector (`Low` / `Medium` /
+`High`). Add your own `wifi:` credentials, `api:`, and `ota:` sections before flashing, and enable **"Allow the device
+to perform Home Assistant actions"** in Home Assistant's ESPHome integration options if using `homeassistant.action`.
+
+```yaml file=v3.5-lvgl.yaml
 ```
