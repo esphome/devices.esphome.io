@@ -1,5 +1,5 @@
 ---
-title: TNCE Smart Plug BR (WL2S / LN882H, BL0937)
+title: TNCE Smart Plug BR
 date-published: 2026-12-12
 type: plug
 standard: br
