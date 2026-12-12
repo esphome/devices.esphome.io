@@ -4,7 +4,7 @@ date-published: 2026-09-11
 type: misc
 standard: eu, uk
 board: esp32
-made-for-esphome: False
+made-for-esphome: false
 difficulty: 4
 project-url: https://github.com/tuct/levoit/tree/main/devices/philips-600-series
 alias:
@@ -58,6 +58,22 @@ alongside it. A Seeed XIAO ESP32-C3 fits the space well.
 Four wires — `+5V`, `GND`, `RX`, `TX`. The RX/TX points are test pads near the
 original module, not the pin header. Pull the original module's `EN` pin to `GND` so
 it stops driving the bus, otherwise the two modules collide.
+
+### GPIO Pinout
+
+The pads are named from the ESP's side, so `RX` goes to `RX` and `TX` to `TX`: no
+crossing.
+
+| Board pad | Seeed XIAO ESP32-C3 | Function |
+|-----------|---------------------|----------|
+| `RX` | `D7` (`GPIO20`) | UART RX — MCU TX to ESP RX |
+| `TX` | `D6` (`GPIO21`) | UART TX — ESP TX to MCU RX |
+| `+5V` | `5V` | Power, into the XIAO's own regulator |
+| `GND` | `GND` | Ground |
+| Original module `EN` | — | Tie to `GND` (on the SIP4 header) to park the stock module |
+
+The MCU link is 115200 8N1. If nothing comes back from the MCU, swap `rx_pin` and
+`tx_pin` in the config.
 
 The `+5V` pad carries 5 V, so it must go to a **regulated 5 V input** — the `5V`
 (VBUS) pad on a XIAO ESP32-C3, which feeds the board's onboard regulator. Never
