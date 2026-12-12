@@ -1,0 +1,60 @@
+esphome:
+  name: smart-plug
+  friendly_name: Smart Plug
+
+ln882x:
+  board: wl2s
+
+logger:
+  # UART0 RX (PA03) is the button; log on UART1 instead
+  hardware_uart: UART1
+
+wifi:
+  ap:
+
+status_led:
+  pin:
+    number: PA10
+    inverted: true
+
+binary_sensor:
+  - platform: gpio
+    name: Button
+    pin:
+      number: PA03
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    on_press:
+      - switch.toggle: relay
+
+switch:
+  - platform: gpio
+    name: Relay
+    id: relay
+    pin: PA11
+    restore_mode: RESTORE_DEFAULT_OFF
+
+sensor:
+  - platform: hlw8012
+    model: BL0937
+    sel_pin:
+      number: PB03
+      inverted: true
+    cf_pin:
+      number: PA12
+      inverted: true
+    cf1_pin:
+      number: PA07
+      inverted: true
+    current:
+      name: Current
+    voltage:
+      name: Voltage
+    power:
+      name: Power
+    energy:
+      name: Energy
+    voltage_divider: 1516  # calibrated at 230 V; the default 2351 read 357 V
+    update_interval: 10s
