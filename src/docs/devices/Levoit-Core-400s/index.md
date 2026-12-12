@@ -53,6 +53,18 @@ The stock ESP32 can be flashed directly over its UART pads. The device
 teardown, the pad locations and the alternative of wiring in a replacement ESP32,
 which keeps the original module and its firmware intact.
 
+### GPIO Pinout
+
+| Pin | Function |
+|-----|----------|
+| `GPIO16` | UART RX — MCU TX to ESP RX |
+| `GPIO17` | UART TX — ESP TX to MCU RX |
+| `TXD0` / `RXD0` | Flashing UART, J1 pins 1 and 2 |
+| `GPIO0` (`IO0`) | J1 pin 5; hold to GND while powering on to enter the bootloader |
+| `EN` | J1 pin 6; leave unconnected while flashing, GND holds the module off |
+
+The MCU link is 115200 8N1.
+
 Take a backup of the stock firmware before writing anything over it.
 
 ## Basic Configuration
