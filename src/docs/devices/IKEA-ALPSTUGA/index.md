@@ -42,7 +42,7 @@ The component, a bus capture decoder and more photos are in the
 
 ## Parts
 
-- [Seeed XIAO ESP32-C3](https://www.seeedstudio.com/Seeed-XIAO-ESP32C3-p-5431.html?sensecap_affiliate=3gGMlPv&referring_service=link)
+- Seeed XIAO ESP32-C3 (see the [project repo](https://github.com/tuct/alpstuga-esphome#hardware))
 - 4 thin wires
 - 4 plastic opening picks (iFixit Opening Picks or similar)
 
