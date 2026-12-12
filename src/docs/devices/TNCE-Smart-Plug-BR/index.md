@@ -48,6 +48,5 @@ Flashed over UART0 of the WL2S module:
 
 ## Basic Configuration
 
-
 ```yaml file=config.yaml
 ```
