@@ -14,14 +14,13 @@ power_supply:
     pin: P0.15
     enable_on_boot: true
 
-# spi3 runs at up to 32 MHz; the X1 needs rx_delay 1 at that rate
+# spi3 runs at up to 32 MHz; the flash chip needs rx_delay 1 at that rate
 spi:
   - id: flash_spi
     interface: spi3
     clk_pin: P0.19
     mosi_pin: P0.21
     miso_pin: P0.22
-    rx_delay: 1
 
 storage:
   - platform: nor_flash
@@ -31,6 +30,7 @@ storage:
     wp_pin: P0.23
     hold_pin: P1.00
     data_rate: 32MHz
+    rx_delay: 1
 
 filesystem:
   - platform: littlefs
