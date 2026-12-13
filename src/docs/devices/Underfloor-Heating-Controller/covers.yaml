@@ -1,0 +1,164 @@
+# Turns each channel into a cover (valve) that stops when the motor stalls.
+# Channels sharing a BEMF input stop each other, so only one motor per pair runs.
+substitutions:
+  stall_voltage: "0.65"  # boards v61 and newer; tune for your motor
+
+binary_sensor:
+  - platform: analog_threshold
+    id: stall_1_2
+    name: Stall CH1-2
+    sensor_id: bemf_1_2
+    threshold: ${stall_voltage}
+  - platform: analog_threshold
+    id: stall_3_4
+    name: Stall CH3-4
+    sensor_id: bemf_3_4
+    threshold: ${stall_voltage}
+  - platform: analog_threshold
+    id: stall_5_6
+    name: Stall CH5-6
+    sensor_id: bemf_5_6
+    threshold: ${stall_voltage}
+  - platform: analog_threshold
+    id: stall_7_8
+    name: Stall CH7-8
+    sensor_id: bemf_7_8
+    threshold: ${stall_voltage}
+
+cover:
+  - platform: endstop
+    id: valve_1
+    name: Valve CH1
+    open_action:
+      - cover.stop: valve_2
+      - switch.turn_on: ch1_ia
+    open_endstop: stall_1_2
+    open_duration: 60s
+    close_action:
+      - cover.stop: valve_2
+      - switch.turn_on: ch1_ib
+    close_endstop: stall_1_2
+    close_duration: 60s
+    stop_action:
+      - switch.turn_off: ch1_ia
+      - switch.turn_off: ch1_ib
+    max_duration: 65s
+  - platform: endstop
+    id: valve_2
+    name: Valve CH2
+    open_action:
+      - cover.stop: valve_1
+      - switch.turn_on: ch2_ia
+    open_endstop: stall_1_2
+    open_duration: 60s
+    close_action:
+      - cover.stop: valve_1
+      - switch.turn_on: ch2_ib
+    close_endstop: stall_1_2
+    close_duration: 60s
+    stop_action:
+      - switch.turn_off: ch2_ia
+      - switch.turn_off: ch2_ib
+    max_duration: 65s
+  - platform: endstop
+    id: valve_3
+    name: Valve CH3
+    open_action:
+      - cover.stop: valve_4
+      - switch.turn_on: ch3_ia
+    open_endstop: stall_3_4
+    open_duration: 60s
+    close_action:
+      - cover.stop: valve_4
+      - switch.turn_on: ch3_ib
+    close_endstop: stall_3_4
+    close_duration: 60s
+    stop_action:
+      - switch.turn_off: ch3_ia
+      - switch.turn_off: ch3_ib
+    max_duration: 65s
+  - platform: endstop
+    id: valve_4
+    name: Valve CH4
+    open_action:
+      - cover.stop: valve_3
+      - switch.turn_on: ch4_ia
+    open_endstop: stall_3_4
+    open_duration: 60s
+    close_action:
+      - cover.stop: valve_3
+      - switch.turn_on: ch4_ib
+    close_endstop: stall_3_4
+    close_duration: 60s
+    stop_action:
+      - switch.turn_off: ch4_ia
+      - switch.turn_off: ch4_ib
+    max_duration: 65s
+  - platform: endstop
+    id: valve_5
+    name: Valve CH5
+    open_action:
+      - cover.stop: valve_6
+      - switch.turn_on: ch5_ia
+    open_endstop: stall_5_6
+    open_duration: 60s
+    close_action:
+      - cover.stop: valve_6
+      - switch.turn_on: ch5_ib
+    close_endstop: stall_5_6
+    close_duration: 60s
+    stop_action:
+      - switch.turn_off: ch5_ia
+      - switch.turn_off: ch5_ib
+    max_duration: 65s
+  - platform: endstop
+    id: valve_6
+    name: Valve CH6
+    open_action:
+      - cover.stop: valve_5
+      - switch.turn_on: ch6_ia
+    open_endstop: stall_5_6
+    open_duration: 60s
+    close_action:
+      - cover.stop: valve_5
+      - switch.turn_on: ch6_ib
+    close_endstop: stall_5_6
+    close_duration: 60s
+    stop_action:
+      - switch.turn_off: ch6_ia
+      - switch.turn_off: ch6_ib
+    max_duration: 65s
+  - platform: endstop
+    id: valve_7
+    name: Valve CH7
+    open_action:
+      - cover.stop: valve_8
+      - switch.turn_on: ch7_ia
+    open_endstop: stall_7_8
+    open_duration: 60s
+    close_action:
+      - cover.stop: valve_8
+      - switch.turn_on: ch7_ib
+    close_endstop: stall_7_8
+    close_duration: 60s
+    stop_action:
+      - switch.turn_off: ch7_ia
+      - switch.turn_off: ch7_ib
+    max_duration: 65s
+  - platform: endstop
+    id: valve_8
+    name: Valve CH8
+    open_action:
+      - cover.stop: valve_7
+      - switch.turn_on: ch8_ia
+    open_endstop: stall_7_8
+    open_duration: 60s
+    close_action:
+      - cover.stop: valve_7
+      - switch.turn_on: ch8_ib
+    close_endstop: stall_7_8
+    close_duration: 60s
+    stop_action:
+      - switch.turn_off: ch8_ia
+      - switch.turn_off: ch8_ib
+    max_duration: 65s
