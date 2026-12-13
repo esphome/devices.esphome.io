@@ -1,5 +1,5 @@
 ---
-title: Tuya Generic CB3S IR Blaster (irbox, IR on P7 and P8)
+title: Tuya Generic CB3S IR Blaster (irbox, IR send P7, receive P8)
 date-published: 2026-12-12
 type: misc
 standard: global
