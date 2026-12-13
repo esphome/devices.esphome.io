@@ -9,7 +9,7 @@ logger:
 
 remote_transmitter:
   id: ir_tx
-  pin: P7 # the IR LEDs; not P26 as the factory configuration says
+  pin: P7  # the IR LEDs; not P26 as the factory configuration says
   carrier_duty_percent: 50%
 
 # An infrared emitter entity for Home Assistant's infrared integrations
