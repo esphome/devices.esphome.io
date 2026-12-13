@@ -92,7 +92,7 @@ binary_sensor:
     name: "Button"
     pin:
       number: GPIO7
-      inverted: yes
+      inverted: true
       mode:
         input: true
         pullup: true
