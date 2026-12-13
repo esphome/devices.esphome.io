@@ -10,12 +10,12 @@ difficulty: 2
 ## General Notes
 
 A round, black, USB-powered Tuya Wi-Fi IR blaster, sold as "AI Universal remote" or "Smart IR", with a CB3S module
-(BK7231N). Two units were flashed and tested. It looks like the
-[Tuya Generic WiFi IR Remote Control](/devices/Tuya-Generic-WiFi-IR-Remote-Control) and the
-[Tuya Generic IRC03 IR Blaster](/devices/Tuya-Generic-IRC03-IR-Blaster), but the pins differ: its factory configuration
-says `infre=26` (IR send) and `infrr=24` (IR receive), yet P26 gives no infrared at all on either unit, and P24 received
-nothing on the unit tested for it. The IR LEDs are on **P7**, active high, and the IR receiver is on **P8**, active low.
-If yours does not send on P7, check the other pages' pins.
+(BK7231N). Two units were flashed and tested. It looks like the [Tuya Generic WiFi IR Remote
+Control](/devices/Tuya-Generic-WiFi-IR-Remote-Control), and its pins are those of the [Tuya Generic IRC03 IR
+Blaster](/devices/Tuya-Generic-IRC03-IR-Blaster): the IR LEDs on **P7**, active high, the IR receiver on **P8**, active
+low, and the blue LED on **P24**. Its factory configuration says otherwise, `infre=26` (IR send) and `infrr=24` (IR
+receive): P26 gives no infrared at all on either unit, and P24 is the LED. If yours does not send on P7, check the other
+pages' pins.
 
 ## GPIO Pinout
 
@@ -23,6 +23,7 @@ If yours does not send on P7, check the other pages' pins.
 | --- | ------------------------------------------------------- |
 | P7  | IR Transmitter (tested)                                 |
 | P8  | IR Receiver (tested on one unit)                        |
+| P24 | Blue LED, active high (tested on one unit)              |
 
 ## Flashing
 

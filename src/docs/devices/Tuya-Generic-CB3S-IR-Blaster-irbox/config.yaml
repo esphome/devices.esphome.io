@@ -7,6 +7,10 @@ bk72xx:
 
 logger:
 
+# The blue LED: blinks while there is no Wi-Fi or no Home Assistant connection
+status_led:
+  pin: P24
+
 remote_transmitter:
   id: ir_tx
   pin: P7  # the IR LEDs; not P26 as the factory configuration says
