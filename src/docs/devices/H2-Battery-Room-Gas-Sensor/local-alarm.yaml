@@ -2,99 +2,67 @@
 substitutions:
   alarm_early_ppm: "4000"  # 10 % of the H2 lower explosive limit
   alarm_danger_ppm: "10000"  # 25 % of the H2 lower explosive limit, MQ-8 ceiling
+  alarm_saturation_v: "3.0"  # ADC pin voltage that also raises the pre-alarm
 
 globals:
-  - id: alarm_no_reading
-    type: bool
+  - id: alarm_level
+    type: int
     restore_value: false
-    initial_value: "false"
+    initial_value: "-1"
 
 script:
   - id: alarm_state
     then:
-      - if:
-          condition:
-            lambda: return isnan(id(mq8).state);
-          then:
-            - rtttl.stop:
-                id: buzzer
-            - light.turn_on:
-                id: alarm_led
-                effect: no-reading
-          else:
-            - if:
-                condition:
-                  sensor.in_range:
-                    id: mq8
-                    above: ${alarm_danger_ppm}
-                then:
-                  - rtttl.stop:
-                      id: buzzer
-                  - light.turn_on:
-                      id: alarm_led
-                      effect: danger
-                else:
-                  - if:
-                      condition:
-                        sensor.in_range:
-                          id: mq8
-                          above: ${alarm_early_ppm}
-                      then:
-                        - light.turn_on:
-                            id: alarm_led
-                            effect: pre-alarm
-                      else:
-                        - rtttl.stop:
-                            id: buzzer
-                        - light.turn_on:
-                            id: alarm_led
-                            effect: ok
+      - lambda: |-
+          // 0 = no reading, 1 = ok, 2 = early warning, 3 = danger
+          const float ppm = id(mq8).state;
+          // A pin voltage near the ADC ceiling means "at least this much": the
+          // ppm value computed from it can stay far below the real level.
+          const bool saturated = id(mq8_adc).state >= ${alarm_saturation_v};
+          int level = 1;
+          if (ppm >= ${alarm_danger_ppm}) {
+            level = 3;
+          } else if (saturated || ppm >= ${alarm_early_ppm}) {
+            level = 2;
+          } else if (std::isnan(ppm)) {
+            level = 0;
+          }
+          if (level == id(alarm_level))
+            return;
+          id(alarm_level) = level;
+          ESP_LOGI("alarm", "level %d (%.0f ppm, saturated: %s)", level, ppm, YESNO(saturated));
+          if (level != 2 && id(buzzer).is_playing())
+            id(buzzer).stop();
+          static const char *const EFFECTS[] = {"no-reading", "ok", "pre-alarm", "danger"};
+          auto call = id(alarm_led).turn_on();
+          call.set_effect(EFFECTS[level]);
+          call.perform();
 
 sensor:
+  # Re-evaluate on every value of both inputs; the script only acts on a change.
   - id: !extend mq8
-    on_value_range:
-      - above: ${alarm_danger_ppm}
-        then:
-          - script.execute: alarm_state
-      - above: ${alarm_early_ppm}
-        below: ${alarm_danger_ppm}
-        then:
-          - script.execute: alarm_state
-      - below: ${alarm_early_ppm}
-        then:
-          - script.execute: alarm_state
     on_value:
-      - if:
-          condition:
-            lambda: |-
-              const bool no_reading = isnan(x);
-              const bool was_no_reading = id(alarm_no_reading);
-              id(alarm_no_reading) = no_reading;
-              return no_reading && !was_no_reading;
-          then:
-            - script.execute: alarm_state
+      - script.execute: alarm_state
+  - id: !extend mq8_adc
+    on_value:
+      - script.execute: alarm_state
 
 interval:
   - interval: 5s
     then:
       - if:
           condition:
-            - sensor.in_range:
-                id: mq8
-                above: ${alarm_early_ppm}
-            - not:
-                sensor.in_range:
-                  id: mq8
-                  above: ${alarm_danger_ppm}
-            - not:
-                rtttl.is_playing:
-                  id: buzzer
+            lambda: return id(alarm_level) == 2 && !id(buzzer).is_playing();
           then:
             - rtttl.play:
                 id: buzzer
                 rtttl: "two_short:d=4,o=5,b=100:16b7,16b7"
+  # Re-assert the LEDs in case the light was changed by hand.
   - interval: 60s
     then:
+      - globals.set:
+          id: alarm_level
+          value: "-1"
       - script.execute: alarm_state
 
 button:

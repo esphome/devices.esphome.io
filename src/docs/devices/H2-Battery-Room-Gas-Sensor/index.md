@@ -74,8 +74,11 @@ The pre-alarm works without Wi-Fi or Home Assistant. Add this file as a package 
 | --- | --- | --- |
 | No valid value | Blue, steady | Silent |
 | Below 4000 ppm | Green, heartbeat | Silent |
-| 4000 to 9999 ppm | Amber, slow | One beep every 5 seconds |
+| 4000 to 9999 ppm, or MQ-8 pin at 3.0 V or more | Amber, slow | One beep every 5 seconds |
 | 10000 ppm and above | Red, fast | Silent |
+
+The voltage condition is a backstop for the ADC range limit described above. Depending on the sensor it can fire far
+below 4000 ppm, down to a few hundred ppm.
 
 At 10000 ppm the sensor is at its ceiling and the real concentration is unknown. The buzzer stops by design and the
 red LEDs stay on.
