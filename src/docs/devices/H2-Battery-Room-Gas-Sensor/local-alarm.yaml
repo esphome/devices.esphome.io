@@ -1,0 +1,108 @@
+# Use together with config.yaml as a package.
+substitutions:
+  alarm_early_ppm: "4000"  # 10 % of the H2 lower explosive limit
+  alarm_danger_ppm: "10000"  # 25 % of the H2 lower explosive limit, MQ-8 ceiling
+
+globals:
+  - id: alarm_no_reading
+    type: bool
+    restore_value: false
+    initial_value: "false"
+
+script:
+  - id: alarm_state
+    then:
+      - if:
+          condition:
+            lambda: return isnan(id(mq8).state);
+          then:
+            - rtttl.stop:
+                id: buzzer
+            - light.turn_on:
+                id: alarm_led
+                effect: no-reading
+          else:
+            - if:
+                condition:
+                  sensor.in_range:
+                    id: mq8
+                    above: ${alarm_danger_ppm}
+                then:
+                  - rtttl.stop:
+                      id: buzzer
+                  - light.turn_on:
+                      id: alarm_led
+                      effect: danger
+                else:
+                  - if:
+                      condition:
+                        sensor.in_range:
+                          id: mq8
+                          above: ${alarm_early_ppm}
+                      then:
+                        - light.turn_on:
+                            id: alarm_led
+                            effect: pre-alarm
+                      else:
+                        - rtttl.stop:
+                            id: buzzer
+                        - light.turn_on:
+                            id: alarm_led
+                            effect: ok
+
+sensor:
+  - id: !extend mq8
+    on_value_range:
+      - above: ${alarm_danger_ppm}
+        then:
+          - script.execute: alarm_state
+      - above: ${alarm_early_ppm}
+        below: ${alarm_danger_ppm}
+        then:
+          - script.execute: alarm_state
+      - below: ${alarm_early_ppm}
+        then:
+          - script.execute: alarm_state
+    on_value:
+      - if:
+          condition:
+            lambda: |-
+              const bool no_reading = isnan(x);
+              const bool was_no_reading = id(alarm_no_reading);
+              id(alarm_no_reading) = no_reading;
+              return no_reading && !was_no_reading;
+          then:
+            - script.execute: alarm_state
+
+interval:
+  - interval: 5s
+    then:
+      - if:
+          condition:
+            - sensor.in_range:
+                id: mq8
+                above: ${alarm_early_ppm}
+            - not:
+                sensor.in_range:
+                  id: mq8
+                  above: ${alarm_danger_ppm}
+            - not:
+                rtttl.is_playing:
+                  id: buzzer
+          then:
+            - rtttl.play:
+                id: buzzer
+                rtttl: "two_short:d=4,o=5,b=100:16b7,16b7"
+  - interval: 60s
+    then:
+      - script.execute: alarm_state
+
+button:
+  - platform: template
+    name: Alarm test
+    icon: mdi:music-note
+    entity_category: config
+    on_press:
+      - rtttl.play:
+          id: buzzer
+          rtttl: "two_short:d=4,o=5,b=100:16b7,16b7"

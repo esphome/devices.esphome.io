@@ -1,0 +1,169 @@
+substitutions:
+  name: h2-sensor
+  friendly_name: H2 Sensor
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: az-delivery-devkit-v4
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ap: {}
+
+external_components:
+  - source: github://pr#20896
+    components: [mq_gas_sensors]
+
+sensor:
+  # MQ-8 (main hydrogen sensor)
+  - platform: adc
+    id: mq8_adc
+    name: MQ-8 AO voltage
+    pin: GPIO39
+    attenuation: 12db
+    update_interval: 5s
+    accuracy_decimals: 3
+    entity_category: diagnostic
+
+  - platform: mq_gas_sensors
+    id: mq8
+    name: H2 (MQ-8)
+    sensor_type: MQ-8
+    gas: H2
+    voltage: mq8_adc
+    voltage_divider:
+      r1: 10.0
+      r2: 20.0
+    adc_input_max: 3.33
+    vcc: 5.0
+    rl: 10.0  # load resistor of your module in kOhm, measure it
+    update_interval: 5s
+    sample_count: 4
+    sample_interval: 20ms
+    warmup_time: 0s  # use 24h for a new sensor
+    min_ppm: 0
+    max_ppm: 10000
+    calibration:  # first boot, in clean air
+      ratio_in_clean_air: 70
+      delay: 5min
+      sample_count: 50
+      persist: true
+    temperature: dht_temperature
+    humidity: dht_humidity
+
+  # MiCS-5524 (optional trace sensor)
+  - platform: adc
+    id: mics_adc
+    name: MiCS-5524 AO voltage
+    pin: GPIO36
+    attenuation: 12db
+    update_interval: 5s
+    accuracy_decimals: 3
+    entity_category: diagnostic
+
+  - platform: mics_5524
+    id: mics_hub
+    voltage: mics_adc
+    voltage_divider:
+      r1: 10.0
+      r2: 20.0
+    adc_input_max: 3.33
+    vcc: 5.0
+    conversion: dfrobot
+    update_interval: 5s
+    sample_count: 4
+    warmup_time: 3min
+    calibration:  # after warm-up, in clean air
+      delay: 3min
+      sample_count: 10
+      sample_interval: 20ms
+    hydrogen:
+      id: mics
+      name: H2 trace (MiCS-5524)
+      max_ppm: 1000
+
+  # DHT22 (optional; also remove temperature/humidity from the MQ-8 entry)
+  - platform: dht
+    model: AUTO_DETECT
+    pin: GPIO32
+    update_interval: 60s
+    temperature:
+      id: dht_temperature
+      name: Temperature
+    humidity:
+      id: dht_humidity
+      name: Humidity
+
+# Passive piezo, through the on-board transistor
+output:
+  - platform: ledc
+    id: buzzer_out
+    pin: GPIO33
+
+rtttl:
+  id: buzzer
+  output: buzzer_out
+  gain: 50%
+
+# Two SK6812 status LEDs
+light:
+  - platform: esp32_rmt_led_strip
+    id: alarm_led
+    name: Alarm LEDs
+    pin: GPIO19
+    num_leds: 2
+    chipset: SK6812
+    channel_colors: GRB
+    restore_mode: ALWAYS_OFF
+    entity_category: diagnostic
+    effects:
+      - strobe:
+          name: ok
+          colors:
+            - state: true
+              brightness: 20%
+              red: 0%
+              green: 100%
+              blue: 0%
+              duration: 2s
+            - state: false
+              duration: 100ms
+      - strobe:
+          name: pre-alarm
+          colors:
+            - state: true
+              brightness: 30%
+              red: 100%
+              green: 35%
+              blue: 0%
+              duration: 400ms
+            - state: false
+              duration: 1600ms
+      - strobe:
+          name: danger
+          colors:
+            - state: true
+              brightness: 40%
+              red: 100%
+              green: 0%
+              blue: 0%
+              duration: 250ms
+            - state: false
+              duration: 250ms
+      - strobe:
+          name: no-reading
+          colors:
+            - state: true
+              brightness: 10%
+              red: 0%
+              green: 0%
+              blue: 100%
+              duration: 4s
+            - state: false
+              duration: 100ms
