@@ -4,7 +4,7 @@ date-published: 2026-12-13
 type: misc
 standard: global
 board: esp32
-difficulty: 4
+difficulty: 2
 project-url: https://github.com/nliaudat/esp32_8ch_motor_shield
 ---
 
@@ -22,8 +22,9 @@ Homematic IP floor heating actuator.
 - Two 1-Wire connectors, for example for DS18B20 supply and return temperatures
 - Powered over USB-C, or from 5-12 V through a screw terminal
 
-This page describes board revision v61. The board is not sold assembled by the project: you order the PCB from the
-published Gerber, BOM and placement files (for example at JLCPCB), add the ESP32 board and print the enclosure.
+This page describes board revision v61. No soldering is needed: order the PCB with its components assembled from
+the published Gerber, BOM and placement files (for example at JLCPCB), plug in the ESP32 board and print the
+enclosure.
 
 ## Links
 
