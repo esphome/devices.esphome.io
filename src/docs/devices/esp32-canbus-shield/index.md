@@ -53,7 +53,10 @@ in the project repository.
 ![Board connected behind a Hoval room control unit](wiring.jpg "Wiring behind the room control unit")
 
 1. Plug the ESP32 DevKit into the headers, following the `antenna` marking on the board.
-2. Flash the DevKit over USB. Later updates can be done over Wi-Fi.
+2. Add [`wifi:`](https://esphome.io/components/wifi/) and
+   [`ota:`](https://esphome.io/components/ota/) to the configuration below, plus
+   [`api:`](https://esphome.io/components/api/) for Home Assistant. Then flash the DevKit
+   over USB. Later updates can be done over Wi-Fi.
 3. Connect the bus cable to the RJ45 input and, if the bus continues, the next device to
    the output.
 4. Fit the termination jumper only if the board is at one end of the bus.
