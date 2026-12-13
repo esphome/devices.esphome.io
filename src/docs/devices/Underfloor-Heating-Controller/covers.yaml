@@ -1,29 +1,81 @@
 # Turns each channel into a cover (valve) that stops when the motor stalls.
 # Channels sharing a BEMF input stop each other, so only one motor per pair runs.
+# Load this file as a package together with the board configuration.
 substitutions:
   stall_voltage: "0.65"  # boards v61 and newer; tune for your motor
+  stall_blanking_ms: "1000"  # ignore the sense input this long after a motor start
+
+# The raw motor switches are only driven by the covers
+switch:
+  - id: !extend ch1_ia
+    internal: true
+  - id: !extend ch1_ib
+    internal: true
+  - id: !extend ch2_ia
+    internal: true
+  - id: !extend ch2_ib
+    internal: true
+  - id: !extend ch3_ia
+    internal: true
+  - id: !extend ch3_ib
+    internal: true
+  - id: !extend ch4_ia
+    internal: true
+  - id: !extend ch4_ib
+    internal: true
+  - id: !extend ch5_ia
+    internal: true
+  - id: !extend ch5_ib
+    internal: true
+  - id: !extend ch6_ia
+    internal: true
+  - id: !extend ch6_ib
+    internal: true
+  - id: !extend ch7_ia
+    internal: true
+  - id: !extend ch7_ib
+    internal: true
+  - id: !extend ch8_ia
+    internal: true
+  - id: !extend ch8_ib
+    internal: true
+
+# Time of the last motor start for each pair of channels
+globals:
+  - id: start_1_2
+    type: uint32_t
+    initial_value: "0"
+  - id: start_3_4
+    type: uint32_t
+    initial_value: "0"
+  - id: start_5_6
+    type: uint32_t
+    initial_value: "0"
+  - id: start_7_8
+    type: uint32_t
+    initial_value: "0"
 
 binary_sensor:
-  - platform: analog_threshold
+  - platform: template
     id: stall_1_2
     name: Stall CH1-2
-    sensor_id: bemf_1_2
-    threshold: ${stall_voltage}
-  - platform: analog_threshold
+    lambda: |-
+      return millis() - id(start_1_2) >= ${stall_blanking_ms} && id(bemf_1_2).state >= ${stall_voltage};
+  - platform: template
     id: stall_3_4
     name: Stall CH3-4
-    sensor_id: bemf_3_4
-    threshold: ${stall_voltage}
-  - platform: analog_threshold
+    lambda: |-
+      return millis() - id(start_3_4) >= ${stall_blanking_ms} && id(bemf_3_4).state >= ${stall_voltage};
+  - platform: template
     id: stall_5_6
     name: Stall CH5-6
-    sensor_id: bemf_5_6
-    threshold: ${stall_voltage}
-  - platform: analog_threshold
+    lambda: |-
+      return millis() - id(start_5_6) >= ${stall_blanking_ms} && id(bemf_5_6).state >= ${stall_voltage};
+  - platform: template
     id: stall_7_8
     name: Stall CH7-8
-    sensor_id: bemf_7_8
-    threshold: ${stall_voltage}
+    lambda: |-
+      return millis() - id(start_7_8) >= ${stall_blanking_ms} && id(bemf_7_8).state >= ${stall_voltage};
 
 cover:
   - platform: endstop
@@ -31,11 +83,25 @@ cover:
     name: Valve CH1
     open_action:
       - cover.stop: valve_2
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_1_2
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_1_2
+          state: false
       - switch.turn_on: ch1_ia
     open_endstop: stall_1_2
     open_duration: 60s
     close_action:
       - cover.stop: valve_2
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_1_2
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_1_2
+          state: false
       - switch.turn_on: ch1_ib
     close_endstop: stall_1_2
     close_duration: 60s
@@ -48,11 +114,25 @@ cover:
     name: Valve CH2
     open_action:
       - cover.stop: valve_1
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_1_2
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_1_2
+          state: false
       - switch.turn_on: ch2_ia
     open_endstop: stall_1_2
     open_duration: 60s
     close_action:
       - cover.stop: valve_1
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_1_2
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_1_2
+          state: false
       - switch.turn_on: ch2_ib
     close_endstop: stall_1_2
     close_duration: 60s
@@ -65,11 +145,25 @@ cover:
     name: Valve CH3
     open_action:
       - cover.stop: valve_4
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_3_4
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_3_4
+          state: false
       - switch.turn_on: ch3_ia
     open_endstop: stall_3_4
     open_duration: 60s
     close_action:
       - cover.stop: valve_4
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_3_4
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_3_4
+          state: false
       - switch.turn_on: ch3_ib
     close_endstop: stall_3_4
     close_duration: 60s
@@ -82,11 +176,25 @@ cover:
     name: Valve CH4
     open_action:
       - cover.stop: valve_3
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_3_4
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_3_4
+          state: false
       - switch.turn_on: ch4_ia
     open_endstop: stall_3_4
     open_duration: 60s
     close_action:
       - cover.stop: valve_3
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_3_4
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_3_4
+          state: false
       - switch.turn_on: ch4_ib
     close_endstop: stall_3_4
     close_duration: 60s
@@ -99,11 +207,25 @@ cover:
     name: Valve CH5
     open_action:
       - cover.stop: valve_6
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_5_6
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_5_6
+          state: false
       - switch.turn_on: ch5_ia
     open_endstop: stall_5_6
     open_duration: 60s
     close_action:
       - cover.stop: valve_6
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_5_6
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_5_6
+          state: false
       - switch.turn_on: ch5_ib
     close_endstop: stall_5_6
     close_duration: 60s
@@ -116,11 +238,25 @@ cover:
     name: Valve CH6
     open_action:
       - cover.stop: valve_5
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_5_6
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_5_6
+          state: false
       - switch.turn_on: ch6_ia
     open_endstop: stall_5_6
     open_duration: 60s
     close_action:
       - cover.stop: valve_5
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_5_6
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_5_6
+          state: false
       - switch.turn_on: ch6_ib
     close_endstop: stall_5_6
     close_duration: 60s
@@ -133,11 +269,25 @@ cover:
     name: Valve CH7
     open_action:
       - cover.stop: valve_8
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_7_8
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_7_8
+          state: false
       - switch.turn_on: ch7_ia
     open_endstop: stall_7_8
     open_duration: 60s
     close_action:
       - cover.stop: valve_8
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_7_8
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_7_8
+          state: false
       - switch.turn_on: ch7_ib
     close_endstop: stall_7_8
     close_duration: 60s
@@ -150,11 +300,25 @@ cover:
     name: Valve CH8
     open_action:
       - cover.stop: valve_7
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_7_8
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_7_8
+          state: false
       - switch.turn_on: ch8_ia
     open_endstop: stall_7_8
     open_duration: 60s
     close_action:
       - cover.stop: valve_7
+      # Restart the blanking time and clear the reading left by the previous movement
+      - globals.set:
+          id: start_7_8
+          value: millis()
+      - binary_sensor.template.publish:
+          id: stall_7_8
+          state: false
       - switch.turn_on: ch8_ib
     close_endstop: stall_7_8
     close_duration: 60s

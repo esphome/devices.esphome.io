@@ -79,8 +79,18 @@ Use this instead when the shield carries an ESP32-C3 SuperMini.
 
 ## Valve Covers
 
-This adds one cover per channel on either board, which stops when the back-EMF voltage shows that the motor has stalled, or after
-65 seconds. Check the stall voltage with your actuators before leaving them unattended.
+This adds one cover per channel on either board, which stops when the back-EMF voltage shows that the motor has
+stalled, or after 65 seconds. The stall voltage is ignored for the first second after a motor starts. The raw motor
+switches are hidden, so that motors are only driven through the covers. Check the stall voltage with your actuators
+before leaving them unattended.
+
+Load it as a package together with the configuration for your board, for example:
+
+```yaml inline
+packages:
+  board: !include config.yaml
+  covers: !include covers.yaml
+```
 
 ```yaml file=covers.yaml
 ```
