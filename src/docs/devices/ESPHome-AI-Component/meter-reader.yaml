@@ -1,0 +1,82 @@
+# Camera pins are those of the AI-Thinker ESP32-CAM. Change them for another board.
+esphome:
+  min_version: 2026.12.0
+
+external_components:
+  - source: github://nliaudat/esphome_ai_component
+
+psram:
+
+captive_portal:
+
+i2c:
+  id: camera_i2c
+  sda: GPIO26
+  scl: GPIO27
+
+esp32_camera:
+  id: my_camera
+  name: Camera
+  i2c_id: camera_i2c
+  external_clock:
+    pin: GPIO0
+    frequency: 20MHz
+  data_pins: [GPIO5, GPIO18, GPIO19, GPIO21, GPIO36, GPIO39, GPIO34, GPIO35]
+  vsync_pin: GPIO25
+  href_pin: GPIO23
+  pixel_clock_pin: GPIO22
+  power_down_pin: GPIO32
+  resolution: 640x480
+
+output:
+  - platform: gpio
+    id: flash_output
+    pin: GPIO4
+
+light:
+  - platform: binary
+    name: Flash Light
+    output: flash_output
+
+api:
+  actions:
+    - action: set_crop_zones
+      variables:
+        zones: string
+      then:
+        - lambda: |-
+            id(my_zones) = zones;
+            id(my_meter_reader).set_crop_zones(zones);
+
+globals:
+  - id: my_zones
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 254
+    initial_value: '"[[92,4,139,90],[179,3,222,87],[272,2,318,90],[357,7,407,90],[446,3,491,92]]"'
+
+tflite_micro_runtime:
+  - id: my_digit_model
+    model: github://nliaudat/esphome_ai_component/models/digit_recognizer_v40_quantized_integer_quant_uint8.tflite@main
+
+meter_reader_tflite:
+  id: my_meter_reader
+  model: my_digit_model
+  camera_id: my_camera
+  update_interval: 60s
+  confidence_threshold: 0.85
+  crop_zones_global: my_zones
+  value_sensor: my_value_sensor
+  confidence_sensor: my_confidence_sensor
+
+sensor:
+  - platform: template
+    id: my_value_sensor
+    name: Meter Value
+    accuracy_decimals: 0
+    state_class: total_increasing
+  - platform: template
+    id: my_confidence_sensor
+    name: Meter Confidence
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
