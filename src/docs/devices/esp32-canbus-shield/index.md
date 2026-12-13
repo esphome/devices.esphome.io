@@ -4,7 +4,7 @@ date-published: 2026-12-13
 type: misc
 standard: global
 board: esp32
-difficulty: 4
+difficulty: 2
 project-url: https://github.com/nliaudat/esp_canbus
 ---
 
