@@ -53,7 +53,8 @@ The MiCS-5524 `EN` pin is broken out on its header but not connected to the ESP3
 
 - **ADC range.** The 10k/20k divider maps 5 V to 3.33 V, above what the ESP32 ADC can measure. The top of the MQ-8
   range is compressed and may never reach the alarm threshold. Check this on your own board. A 10k/10k divider
-  (set `r2: 10.0`) or an external ADS1115 avoids it, see the
+  (set `r2: 10.0` and `adc_input_max: 2.5` on the MQ-8, and `alarm_saturation_v: "2.25"` in the pre-alarm file) or
+  an external ADS1115 avoids it, see the
   [MQ-8 guide](https://github.com/nliaudat/h2_gas_sensor/blob/main/docs/mq8_sensor_guide.md).
 - **LED level.** The SK6812 data line is driven at 3.3 V without a level shifter.
 - **Burn-in and calibration.** Run new sensors for 24 to 48 hours, then calibrate in clean air.
