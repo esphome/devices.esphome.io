@@ -70,4 +70,5 @@ pins are those of the AI-Thinker ESP32-CAM, so change them for another board.
 ```
 
 Then point the camera at the meter and run the `set_crop_zones` action with one box per digit, as
-`[[x1,y1,x2,y2],...]` in pixels of the 640x480 image.
+`[[x1,y1,x2,y2],...]` in pixels of the 640x480 image. The boxes are not kept after a reboot, so put yours in
+`initial_value` once they are right.

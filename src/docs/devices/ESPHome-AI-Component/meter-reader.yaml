@@ -51,8 +51,6 @@ api:
 globals:
   - id: my_zones
     type: std::string
-    restore_value: true
-    max_restore_data_length: 254
     initial_value: '"[[92,4,139,90],[179,3,222,87],[272,2,318,90],[357,7,407,90],[446,3,491,92]]"'
 
 tflite_micro_runtime:
