@@ -16,15 +16,15 @@ Open hardware shield that drives eight DC motors, or four stepper motors, from a
 heating controller for proportional valve actuators such as the Homematic IP HmIP-VDMOT, and can replace a
 Homematic IP floor heating actuator.
 
-- Carries an ESP32-WROOM-32D development board (38 pins), with a footprint for an ESP32-C3 SuperMini
+- Takes either an ESP32-WROOM-32D development board (38 pins) or an ESP32-C3 SuperMini
 - Eight H-bridge channels (L9110S) controlled through two 74HC595 shift registers
 - Back-EMF sensing to detect when a motor reaches its end stop
 - Two 1-Wire connectors, for example for DS18B20 supply and return temperatures
 - Powered over USB-C, or from 5-12 V through a screw terminal
 
 This page describes board revision v61. No soldering is needed: order the PCB with its components assembled from
-the published Gerber, BOM and placement files (for example at JLCPCB), plug in the ESP32 board and print the
-enclosure.
+the published Gerber, BOM and placement files (for example at JLCPCB), plug in the ESP32 or ESP32-C3 board and print
+the enclosure.
 
 ## Links
 
@@ -59,20 +59,27 @@ On boards v61 and newer, IA opens the valve. IA and IB are swapped compared with
 
 ## Flashing
 
-Flash the ESP32 board over USB before plugging it into the shield, holding the boot button while the serial
+Flash the ESP32 or ESP32-C3 board over USB before plugging it into the shield, holding the boot button while the serial
 connection starts. Later updates can be done over the air.
 
-## Basic Configuration
+## ESP32 Configuration
 
-The configuration below exposes the hardware of an ESP32 board on revision v61. Its motor switches have no automatic
+The configuration below exposes the hardware of revision v61 with an ESP32 board. Its motor switches have no automatic
 stop: turn a switch off once the motor has finished, or add the cover configuration below.
 
 ```yaml file=config.yaml
 ```
 
+## ESP32-C3 SuperMini Configuration
+
+Use this instead when the shield carries an ESP32-C3 SuperMini.
+
+```yaml file=config-esp32-c3.yaml
+```
+
 ## Valve Covers
 
-This adds one cover per channel, which stops when the back-EMF voltage shows that the motor has stalled, or after
+This adds one cover per channel on either board, which stops when the back-EMF voltage shows that the motor has stalled, or after
 65 seconds. Check the stall voltage with your actuators before leaving them unattended.
 
 ```yaml file=covers.yaml
