@@ -12,8 +12,22 @@ remote_transmitter:
   pin: P7  # the IR LEDs; not P26 as the factory configuration says
   carrier_duty_percent: 50%
 
-# An infrared emitter entity for Home Assistant's infrared integrations
+remote_receiver:
+  id: ir_rx
+  pin:
+    number: P8  # the IR receiver; not P24 as the factory configuration says
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  tolerance: 25%
+
+# Infrared emitter and receiver entities for Home Assistant's infrared integrations
 infrared:
   - platform: ir_rf_proxy
     name: IR emitter
     remote_transmitter_id: ir_tx
+  - platform: ir_rf_proxy
+    name: IR receiver
+    receiver_frequency: 38kHz
+    remote_receiver_id: ir_rx

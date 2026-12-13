@@ -1,5 +1,5 @@
 ---
-title: Tuya Generic CB3S IR Blaster (irbox, IR on P7)
+title: Tuya Generic CB3S IR Blaster (irbox, IR on P7 and P8)
 date-published: 2026-12-12
 type: misc
 standard: global
@@ -13,15 +13,16 @@ A round, black, USB-powered Tuya Wi-Fi IR blaster, sold as "AI Universal remote"
 (BK7231N). Two units were flashed and tested. It looks like the
 [Tuya Generic WiFi IR Remote Control](/devices/Tuya-Generic-WiFi-IR-Remote-Control) and the
 [Tuya Generic IRC03 IR Blaster](/devices/Tuya-Generic-IRC03-IR-Blaster), but the pins differ: its factory configuration
-says `infre=26` (IR send) and `infrr=24` (IR receive), yet P26 gives no infrared at all on either unit. The IR LEDs are on
-**P7**, active high. If yours does not send on P7, check the other pages' pins.
+says `infre=26` (IR send) and `infrr=24` (IR receive), yet P26 gives no infrared at all on either unit, and P24 received
+nothing on the unit tested for it. The IR LEDs are on **P7**, active high, and the IR receiver is on **P8**, active low.
+If yours does not send on P7, check the other pages' pins.
 
 ## GPIO Pinout
 
 | Pin | Function                                                |
 | --- | ------------------------------------------------------- |
 | P7  | IR Transmitter (tested)                                 |
-| P24 | IR Receiver, according to the factory configuration (not tested) |
+| P8  | IR Receiver (tested on one unit)                        |
 
 ## Flashing
 
@@ -36,7 +37,8 @@ A step-by-step guide with the problems met on the two units is in
 
 ## Configuration
 
-The transmitter, and an infrared emitter entity, so Home Assistant's infrared integrations can send through it:
+The transmitter and receiver, as infrared emitter and receiver entities, so Home Assistant's infrared integrations can
+send and receive through it:
 
 ```yaml file=config.yaml
 ```
