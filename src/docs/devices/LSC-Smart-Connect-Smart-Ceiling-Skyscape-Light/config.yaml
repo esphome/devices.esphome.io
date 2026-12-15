@@ -8,6 +8,11 @@ bk72xx:
 logger:
 
 globals:
+  - id: mcu_work_mode
+    type: int
+    restore_value: false
+    initial_value: '-1'
+
   - id: mcu_rgb_brightness
     type: float
     restore_value: false
@@ -49,6 +54,9 @@ tuya:
               lambda: |-
                 static bool synchronized = false;
 
+                // Track every report, including changes during the delay.
+                id(mcu_work_mode) = x;
+
                 if (synchronized)
                   return false;
 
@@ -61,9 +69,15 @@ tuya:
             then:
               - delay: 2s
               - lambda: |-
+                  // Read the latest report, not the delayed trigger argument.
+                  const int mode = id(mcu_work_mode);
+                  if ((mode != 2 && mode != 3) ||
+                      id(ceiling_light).get_current_effect_index() != 0)
+                    return;
+
                   auto call = id(ceiling_light).make_call();
 
-                  if (x == 2) {
+                  if (mode == 2) {
                     call.set_color_mode(
                       light::ColorMode::COLOR_TEMPERATURE
                     );
