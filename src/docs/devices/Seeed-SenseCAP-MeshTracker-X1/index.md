@@ -93,7 +93,7 @@ a press wakes it again.
 
 ## Battery level
 
-The battery level is estimated from the battery voltage.
+The battery level is estimated from the battery voltage by a `calibrate_linear` filter.
 
 ```yaml file=battery-level.yaml
 ```
