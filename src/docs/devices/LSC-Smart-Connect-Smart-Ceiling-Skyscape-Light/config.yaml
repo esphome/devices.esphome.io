@@ -8,6 +8,11 @@ bk72xx:
 logger:
 
 globals:
+  - id: startup_mode_ready
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+
   - id: mcu_work_mode
     type: int
     restore_value: false
@@ -60,9 +65,6 @@ tuya:
                 if (synchronized)
                   return false;
 
-                if (x != 2 && x != 3)
-                  return false;
-
                 synchronized = true;
                 return true;
 
@@ -71,6 +73,8 @@ tuya:
               - lambda: |-
                   // Read the latest report, not the delayed trigger argument.
                   const int mode = id(mcu_work_mode);
+                  // Release normal mode writes even if restoration is skipped.
+                  id(startup_mode_ready) = true;
                   if ((mode != 2 && mode != 3) ||
                       id(ceiling_light).get_current_effect_index() != 0)
                     return;
@@ -288,6 +292,11 @@ light:
           }
 
           last_effect = 0;
+
+          // Initial DP22/23/24 reports can change the light's internal mode.
+          // Do not echo those transient modes back to the MCU before sync.
+          if (!id(startup_mode_ready))
+            return;
 
           // Use the requested state, not the intermediate transition values.
           if (!values.is_on())
