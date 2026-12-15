@@ -86,8 +86,9 @@ independently. During startup, the Tuya light component can select RGB when it r
 even if the MCU was previously in white mode. It can also use the retained white brightness for RGB.
 
 The configuration performs a one-time mode synchronization two seconds after the first normal-mode DP21 report
-(`2` or `3`), allowing the initial datapoint reports to settle. In RGB mode it restores brightness from the HSV value
-field of DP24. No additional flash-backed preferences are required for this workaround. Restoration of active
+(`2` or `3`), allowing the initial datapoint reports to settle. It uses the latest reported mode and skips
+restoration if an effect is active or the latest mode is not RGB/CCT. In RGB mode it restores brightness from the
+HSV value field of DP24. No additional flash-backed preferences are required for this workaround. Restoration of active
 built-in effects across restarts is not covered by this synchronization.
 
 ### Off Timer
