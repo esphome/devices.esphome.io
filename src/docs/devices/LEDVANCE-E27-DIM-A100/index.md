@@ -16,6 +16,24 @@ LEDVANCE SMART+ WiFi Classic Dimmable A100 (E27, 14 W, 1521 lm, fixed
 This is the 1521 lm A100 variant. The 806 lm DIM bulb (AC33908) has its own
 page and uses P9, so do not reuse its pinout here.
 
+## Flashing
+
+The bulb was flashed with [tuya-cloudcutter](https://github.com/tuya-cloudcutter/tuya-cloudcutter)
+which replaces the stock Tuya firmware with [OpenBeken](https://github.com/openshwprojects/OpenBK7231T_App).
+The final ESPHome firmware, built from this configuration with LibreTiny for
+`generic-bk7231t-qfn32-tuya`, was then uploaded over OpenBeken's OTA endpoint:
+
+```bash
+curl -sS -X POST --data-binary @firmware.ota.rbl \
+  -H 'Content-Type: application/octet-stream' \
+  http://<device-ip>/api/ota
+curl -sS "http://<device-ip>/index?restart=1"
+```
+
+The device reboots into ESPHome after the restart request. See the
+[tuya-cloudcutter wiki](https://github.com/tuya-cloudcutter/tuya-cloudcutter/wiki)
+for the cloudcutter procedure.
+
 ## Product Images
 
 ![LEDVANCE E27 DIM A100](ledvance-e27-dim-a100.webp "LEDVANCE E27 DIM A100")
