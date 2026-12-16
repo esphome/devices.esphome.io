@@ -27,6 +27,17 @@ the same footprint. The energy meter is an HLW8032, read over UART with the `cse
 | P8        | GPIO5        | Wi-Fi LED (active low)                        |
 | P10 (RX1) | GPIO3 (RX)   | HLW8032 energy meter (4800 baud, even parity) |
 
+## Module Swap
+
+The power point must be disconnected from mains before it is opened.
+
+1. Remove the two screws holding on the blue PCB cover.
+2. Desolder the CB2S module and replace it with an ESP-02S, soldering it to the same pads.
+
+![ESP-02S module fitted in place of the CB2S](deta-6922alha-module-installed.jpg "ESP-02S module fitted")
+
+![Solder pads for the Wi-Fi module](deta-6922alha-module-pads.jpg "Module solder pads")
+
 ## Notes
 
 - The serial logger is disabled (`baud_rate: 0`) because the UART RX pin is used by the energy meter.
