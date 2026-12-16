@@ -25,6 +25,12 @@ for the flashing instructions. The final ESPHome firmware built from this
 configuration (LibreTiny, `generic-bk7231t-qfn32-tuya`) is then uploaded over
 the ESPHome OTA connection (port 8892).
 
+The example configuration below is hardware-only, as the catalog requires.
+Add your own `wifi:` credentials, an `api:` section and an `ota:` block
+(`platform: esphome`) before building; flashed unchanged, the bulb only boots
+into the empty fallback access point and cannot join the network or receive
+OTA updates.
+
 ## Product Images
 
 ![LEDVANCE E14 TW](ledvance-e14-tw.webp "LEDVANCE E14 TW")
