@@ -32,8 +32,10 @@ the same footprint. The energy meter is an HLW8032, read over UART with the `cse
 - The serial logger is disabled (`baud_rate: 0`) because the UART RX pin is used by the energy meter.
 - `early_pin_init: false` stops the relays flicking during reboots and OTA updates.
 - The `multiply: 1.88` filters are the HLW8032 voltage divider factor. Calibrate them against a known meter.
-- Buttons: pressing a button while its socket is off turns it on. Holding the button for 2 seconds while the
-  socket is on turns it off. A short tap while the socket is on does nothing.
+- Buttons: pressing a button while its socket is off turns it on. Turning a socket off needs the button held for
+  2 seconds; a short tap while the socket is on does nothing. This is deliberate: the buttons are easy to knock,
+  for example when the power point is mounted under a desk, and a stray tap should not cut power to whatever is
+  plugged in. To make a tap toggle the socket instead, replace the `on_press` automation with `switch.toggle`.
 
 ## Basic Configuration
 
