@@ -5,6 +5,7 @@ type: plug
 standard: au
 board: esp8266
 difficulty: 5
+project-url: https://detaelectrical.com.au/products/deta-grid-smart-double-powerpoint-large-format
 ---
 
 ## Overview
@@ -13,6 +14,7 @@ difficulty: 5
 
 The DETA 6922ALHA (Grid Connect Smart Double Power Point, Large Format) is an AU/NZ double power point with a
 button for each socket and energy monitoring.
+See the [DETA product page](https://detaelectrical.com.au/products/deta-grid-smart-double-powerpoint-large-format).
 It ships with a Tuya CB2S module (BK7231N), which is replaced here with an ESP-02S (ESP8285) module that fits
 the same footprint. The energy meter is an HLW8032, read over UART with the `cse7766` component.
 
