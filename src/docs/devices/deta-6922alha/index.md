@@ -33,8 +33,11 @@ the same footprint. The energy meter is an HLW8032, read over UART with the `cse
 
 The power point must be disconnected from mains before it is opened.
 
-1. Remove the two screws holding on the blue PCB cover.
-2. Desolder the CB2S module and replace it with an ESP-02S, soldering it to the same pads.
+1. Flash the ESP-02S with ESPHome using a USB-serial adapter: 3.3 V supply and logic, with GPIO0 held low at
+   power-up to enter flashing mode. This is easiest before the module is soldered in. Later updates can be done
+   over the air.
+2. Remove the two screws holding on the blue PCB cover.
+3. Desolder the CB2S module and replace it with the ESP-02S, soldering it to the same pads.
 
 ![ESP-02S module fitted in place of the CB2S](deta-6922alha-module-installed.jpg "ESP-02S module fitted")
 
