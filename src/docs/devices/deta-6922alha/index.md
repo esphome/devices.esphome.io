@@ -9,7 +9,10 @@ difficulty: 5
 
 ## Overview
 
-The DETA 6922ALHA is an AU/NZ double power point with a touch button for each socket and energy monitoring.
+![DETA Grid Connect Smart Double Power Point Large Format 6922ALHA](deta-6922alha.jpg "DETA 6922ALHA")
+
+The DETA 6922ALHA (Grid Connect Smart Double Power Point, Large Format) is an AU/NZ double power point with a
+button for each socket and energy monitoring.
 It ships with a Tuya CB2S module (BK7231N), which is replaced here with an ESP-02S (ESP8285) module that fits
 the same footprint. The energy meter is an HLW8032, read over UART with the `cse7766` component.
 
@@ -29,8 +32,8 @@ the same footprint. The energy meter is an HLW8032, read over UART with the `cse
 - The serial logger is disabled (`baud_rate: 0`) because the UART RX pin is used by the energy meter.
 - `early_pin_init: false` stops the relays flicking during reboots and OTA updates.
 - The `multiply: 1.88` filters are the HLW8032 voltage divider factor. Calibrate them against a known meter.
-- Buttons: a tap turns the socket on, and holding for 2 seconds turns it off. A tap while the socket is on does
-  nothing.
+- Buttons: pressing a button while its socket is off turns it on. Holding the button for 2 seconds while the
+  socket is on turns it off. A short tap while the socket is on does nothing.
 
 ## Basic Configuration
 
