@@ -34,6 +34,12 @@ The device reboots into ESPHome after the restart request. See the
 [tuya-cloudcutter wiki](https://github.com/tuya-cloudcutter/tuya-cloudcutter/wiki)
 for the cloudcutter procedure.
 
+The example configuration below is hardware-only, as the catalog requires.
+Add your own `wifi:` credentials, an `api:` section and an `ota:` block
+(`platform: esphome`) before building; flashed unchanged, the bulb only boots
+into the empty fallback access point and cannot join the network or receive
+OTA updates.
+
 ## Product Images
 
 ![LEDVANCE E27 DIM A100](ledvance-e27-dim-a100.webp "LEDVANCE E27 DIM A100")
