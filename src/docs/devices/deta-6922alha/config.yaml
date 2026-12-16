@@ -1,0 +1,142 @@
+esphome:
+  name: 6922alha
+  friendly_name: DETA 6922ALHA
+
+esp8266:
+  board: esp8285
+  early_pin_init: false      # stops relays flicking during reboots/OTA
+
+logger:
+  baud_rate: 0               # UART0 RX is used by the energy meter
+
+wifi:
+  ap:
+  on_connect:
+    - output.turn_on: wifi_led
+  on_disconnect:
+    - output.turn_off: wifi_led
+
+# Energy meter on RX1 (CB2S P10 -> ESP-02S GPIO3)
+uart:
+  id: meter_uart
+  rx_pin: GPIO3
+  baud_rate: 4800
+  parity: EVEN
+
+sensor:
+  - platform: cse7766
+    uart_id: meter_uart
+    voltage:
+      name: "Voltage"
+      filters:
+        - multiply: 1.88         # HLW8032 voltage divider factor; fine-tune against a meter
+        - throttle_average: 10s
+    current:
+      name: "Current"
+      filters:
+        - throttle_average: 10s
+    power:
+      name: "Power"
+      filters:
+        - multiply: 1.88         # same voltage factor; x current factor once calibrated
+        - throttle_average: 10s
+    energy:
+      name: "Energy"
+      filters:
+        - multiply: 1.88         # keep equal to the Power factor
+        - throttle: 60s
+    power_factor:
+      name: "Power Factor"
+      filters:
+        - throttle_average: 10s
+
+output:
+  - platform: gpio
+    pin: GPIO13              # CB2S P6 - confirmed
+    id: relay1
+  - platform: gpio
+    pin: GPIO14              # CB2S P26 - confirmed
+    id: relay2
+  - platform: gpio
+    id: wifi_led
+    pin:
+      number: GPIO5          # CB2S P8 - LED, active-low
+      inverted: true
+
+switch:
+  - platform: output
+    name: "Left Socket"
+    output: relay1
+    id: switch_left
+    restore_mode: RESTORE_DEFAULT_OFF
+
+  - platform: output
+    name: "Right Socket"
+    output: relay2
+    id: switch_right
+    restore_mode: RESTORE_DEFAULT_OFF
+
+# Hold-to-turn-off: runs after a press while the socket is on, cancelled on release
+script:
+  - id: left_hold_off
+    mode: restart
+    then:
+      - delay: 2s
+      - if:
+          condition:
+            binary_sensor.is_on: button1
+          then:
+            - switch.turn_off: switch_left
+  - id: right_hold_off
+    mode: restart
+    then:
+      - delay: 2s
+      - if:
+          condition:
+            binary_sensor.is_on: button2
+          then:
+            - switch.turn_off: switch_right
+
+# Tap = instant on. Hold 2 s = off. A tap while on does nothing.
+binary_sensor:
+  - platform: gpio
+    id: button2
+    name: "Right button"
+    internal: true           # not exposed to Home Assistant
+    pin:
+      number: GPIO12         # CB2S P24
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 30ms
+    on_press:
+      - if:
+          condition:
+            switch.is_off: switch_right
+          then:
+            - switch.turn_on: switch_right
+          else:
+            - script.execute: right_hold_off
+    on_release:
+      - script.stop: right_hold_off
+
+  - platform: gpio
+    id: button1
+    name: "Left button"
+    internal: true           # not exposed to Home Assistant
+    pin:
+      number: GPIO4          # CB2S P7
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 30ms
+    on_press:
+      - if:
+          condition:
+            switch.is_off: switch_left
+          then:
+            - switch.turn_on: switch_left
+          else:
+            - script.execute: left_hold_off
+    on_release:
+      - script.stop: left_hold_off

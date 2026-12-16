@@ -1,0 +1,38 @@
+---
+title: DETA 6922ALHA
+date-published: 2026-12-16
+type: plug
+standard: au
+board: esp8266
+difficulty: 5
+---
+
+## Overview
+
+The DETA 6922ALHA is an AU/NZ double power point with a touch button for each socket and energy monitoring.
+It ships with a Tuya CB2S module (BK7231N), which is replaced here with an ESP-02S (ESP8285) module that fits
+the same footprint. The energy meter is an HLW8032, read over UART with the `cse7766` component.
+
+## GPIO Pinout
+
+| CB2S pin  | ESP-02S GPIO | Function                                      |
+| --------- | ------------ | --------------------------------------------- |
+| P6        | GPIO13       | Relay 1 (left socket)                         |
+| P26       | GPIO14       | Relay 2 (right socket)                        |
+| P7        | GPIO4        | Button 1 (left)                               |
+| P24       | GPIO12       | Button 2 (right)                              |
+| P8        | GPIO5        | Wi-Fi LED (active low)                        |
+| P10 (RX1) | GPIO3 (RX)   | HLW8032 energy meter (4800 baud, even parity) |
+
+## Notes
+
+- The serial logger is disabled (`baud_rate: 0`) because the UART RX pin is used by the energy meter.
+- `early_pin_init: false` stops the relays flicking during reboots and OTA updates.
+- The `multiply: 1.88` filters are the HLW8032 voltage divider factor. Calibrate them against a known meter.
+- Buttons: a tap turns the socket on, and holding for 2 seconds turns it off. A tap while the socket is on does
+  nothing.
+
+## Basic Configuration
+
+```yaml file=config.yaml
+```
