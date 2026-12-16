@@ -15,6 +15,16 @@ Tuya-based bulb with a Beken BK7231T, board `generic-bk7231t-qfn32-tuya`.
 tuya-cloudcutter lists the device file `ledvance-smartplus-e14-ct-bulb-v1.0.8`
 with the profile `oem-bk7231s-ty-ffc-db-ldv-1.0.8-sdk-2.0.0-30.06`.
 
+## Flashing
+
+The bulb can be flashed with the ESPHome Kickstart firmware via
+[tuya-cloudcutter](https://github.com/tuya-cloudcutter/tuya-cloudcutter) using
+the device file and profile above; see the
+[tuya-cloudcutter wiki](https://github.com/tuya-cloudcutter/tuya-cloudcutter/wiki)
+for the flashing instructions. The final ESPHome firmware built from this
+configuration (LibreTiny, `generic-bk7231t-qfn32-tuya`) is then uploaded over
+the ESPHome OTA connection (port 8892).
+
 ## Product Images
 
 ![LEDVANCE E14 TW](ledvance-e14-tw.webp "LEDVANCE E14 TW")
