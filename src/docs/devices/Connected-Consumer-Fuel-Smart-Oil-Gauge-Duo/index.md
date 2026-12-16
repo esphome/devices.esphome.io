@@ -63,11 +63,9 @@ that powers the ESP8266. As such, on the Duo, GPIO14 has no connection beyond be
 
 ## Considerations
 
-### Power Supply
+### Battery Usage
 
-It is highly recommended to use an external 6.5 to 7.2 VDC power supply. Running this code will likely deplete the
-batteries faster than the stock firmware. Power leads can be soldered onto the battery contacts and pass through a hole
-drilled into the top cap.
+It is entirely possible that running this code could deplete the batteries faster than running the stock firmware.
 
 ### Assembly
 
