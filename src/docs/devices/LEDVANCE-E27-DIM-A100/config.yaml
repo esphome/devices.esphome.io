@@ -1,0 +1,24 @@
+esphome:
+  name: ledvance-e27-dim-a100
+  friendly_name: LEDVANCE E27 DIM A100
+
+bk72xx:
+  board: generic-bk7231t-qfn32-tuya
+
+logger:
+
+wifi:
+  ap:
+
+output:
+  - platform: libretiny_pwm
+    id: pwm_dim
+    pin: P7
+    frequency: 1kHz
+
+light:
+  - platform: monochromatic
+    id: lamp
+    name: "Light"
+    output: pwm_dim
+    restore_mode: ALWAYS_ON
