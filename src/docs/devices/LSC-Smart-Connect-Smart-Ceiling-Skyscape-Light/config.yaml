@@ -92,7 +92,9 @@ tuya:
 
                     if (id(mcu_rgb_brightness) > 0.0f) {
                       call.set_brightness(
-                        id(mcu_rgb_brightness)
+                        id(ceiling_light).gamma_uncorrect_lut(
+                          id(mcu_rgb_brightness)
+                        )
                       );
                       call.set_color_brightness(1.0f);
                     }
