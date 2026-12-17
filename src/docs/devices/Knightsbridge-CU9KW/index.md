@@ -13,6 +13,8 @@ The Knightsbridge CU9KW is a UK-format smart wall socket that lets you switch tw
 real-time power usage and cumulative energy consumption over Wi-Fi. It fits a standard 2-gang back box and supports OTA
 updates via ESPHome.
 
+The newer version of CU9KW come with CB3S chips which is not compatible. 
+
 The Knightsbridge OP9KW is the exact same product, with the outdoor case, so instructions will work exactly the same for
 both.
 
