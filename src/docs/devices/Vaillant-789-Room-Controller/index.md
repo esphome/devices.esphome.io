@@ -5,7 +5,7 @@ type: misc
 standard: eu
 board: esp32
 project-url: https://github.com/The-BlackJack/vaillant-789-thermostat
-made-for-esphome: False
+made-for-esphome: false
 difficulty: 4
 ---
 
@@ -20,7 +20,7 @@ is powered from terminal 8 (~24 V) and sets the flow temperature continuously by
 pulling terminal 7 down (PWM → optocoupler → RC filter → op-amp).
 
 - ESP32-C3 SuperMini, Waveshare 2.9" e-paper, SHT31-D, EC11 rotary encoder with push button
-- Hardware fail-safe: if the ESP stops, terminal 7 is released and the boiler follows its own knob
+- Hardware fail-safe: if the ESP has no power or is not running (reset, boot, not yet flashed), the optocoupler is off, terminal 7 is released and the boiler follows its own knob. A firmware hang with the PWM still running is not covered by this circuit.
 - Modes: room control (PID climate entity), radiator demand (Home Assistant blueprint),
   manual flow temperature, calibration; away/eco, boost, summer mode with frost protection
 - Room page: shows up to 4 radiator thermostats, knob changes their setpoints, long press switches them on/off
