@@ -44,11 +44,14 @@ identically).
 is a digital input on this board) and set `tx_pin: GPIO15` and `rx_pin: GPIO16`. Waveshare lists the RS485 port
 on GPIO44 (TXD) and GPIO43 (RXD). These are the UART0 pins the logger uses, so when RS485 is in use set
 `hardware_uart: USB_SERIAL_JTAG` or `baud_rate: 0` on the logger, and in `rs485.yaml` set the two pins (swap
-them if no data arrives; Waveshare's TX/RX labels are not consistent). The RTC can be added
-with the [`pcf85063`](https://esphome.io/components/time/pcf85063/) time platform. The digital outputs are CH422G
-pins 8 and 9 (`mode: OUTPUT_OPEN_DRAIN`) and the digital inputs are pins 0 and 5 (`mode: INPUT`). The CH422G
+them if no data arrives; Waveshare's TX/RX labels are not consistent). The RTC works with the
+[`pcf85063`](https://esphome.io/components/time/pcf85063/) time platform (tested: written, read back and kept
+across a reset; time was lost on power removal, and backup from the CR927 cell holder was not tested). The
+digital outputs are CH422G pins 8 and 9 (`mode: OUTPUT_OPEN_DRAIN`) and the digital inputs are pins 0 and 5
+(`mode: INPUT`). The CH422G
 switches pins 0–7 between input and output together, so reading an input briefly releases the touch reset,
-backlight and LCD reset lines; this has not been tested on the board.
+backlight and LCD reset lines. Polling both inputs had no visible effect on the display or touchscreen in testing;
+the inputs read 1 with nothing connected, and switching them and the outputs has not been tested.
 
 **4.3C:** this configuration does not apply directly. The board uses a different I/O expander that needs an
 external component, so the display model's CH422G reset and enable pins cannot be used: configure `mipi_rgb`
