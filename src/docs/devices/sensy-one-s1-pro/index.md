@@ -21,7 +21,7 @@ seamless smart home automation support.
 
 - [Official Product Page](https://sensy-one.com/products/s1-pro-multi-sense-1)
 - [Home Assistant Add-on](https://github.com/sensy-one/home-assistant-addons)
-- [S1 Pro vs E1 Pro Comparison Blog](https://sensy-one.com/blogs/blog/s1-pro-vs-e1-pro-multi-sense-which-smart-sensor-is-right-for-you)
+- [S1 Pro and E1 Pro comparison](https://sensy-one.com/pages/compare-presence-sensors)
 
 ## Features
 
