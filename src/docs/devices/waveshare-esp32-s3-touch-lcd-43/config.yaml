@@ -1,6 +1,7 @@
 esphome:
   name: waveshare-touch-lcd-43
   friendly_name: Waveshare Touch LCD 4.3
+  min_version: 2025.9.2
 
 esp32:
   variant: esp32s3
