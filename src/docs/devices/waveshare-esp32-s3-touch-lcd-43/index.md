@@ -14,11 +14,47 @@ ESP32-S3-WROOM-1-N16R8 module (16 MB flash, 8 MB octal PSRAM). A CH422G I/O expa
 touch reset, the backlight enable, the SD card chip select and the USB/CAN switch. The board also has an RS485
 port, a CAN port, a microSD slot and a lithium battery charger.
 
-This page covers the base 4.3 model. The 4.3B and 4.3C variants use different I/O expanders and pin
-assignments, so this configuration does not apply to them.
+This page targets the original 4.3 model. The 4.3B and 4.3C variants share the same panel, touchscreen and
+I²C bus but move or replace other peripherals; see [Variants](#variants) for what to change.
 
 See the [Waveshare documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-4.3) and the
 [Waveshare wiki](https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-4.3) for the schematic and demo code.
+
+## Variants
+
+Waveshare sells three boards under this name. The configuration on this page is written for the original
+**4.3**. Its display, touchscreen and backlight were tested on a **4.3B**, which uses the same panel, GT911,
+CH422G and pin wiring for those parts (Waveshare's `ESP32_Display_Panel` library defines the two boards
+identically).
+
+| Feature | [4.3](https://docs.waveshare.com/ESP32-S3-Touch-LCD-4.3) (this page) | [4.3B](https://docs.waveshare.com/ESP32-S3-Touch-LCD-4.3B) | [4.3C](https://docs.waveshare.com/ESP32-S3-Touch-LCD-4.3C) |
+| ------- | --- | --- | --- |
+| Display, touch, I²C | 800×480 RGB, GT911, GPIO8/GPIO9 | Same | Same |
+| I/O expander | CH422G | CH422G | Different expander (CH32V003-based per PR #1633) |
+| Backlight | On/off, CH422G pin 2 | On/off, CH422G pin 2 | PWM through the expander |
+| CAN | GPIO20 TX, GPIO19 RX, shared with USB | GPIO15 TX, GPIO16 RX, dedicated | None |
+| RS485 | GPIO16 TX, GPIO15 RX | GPIO44 TX, GPIO43 RX | None |
+| Expander pin 5 | USB/CAN select | Digital input DI1 | Digital input DI1 |
+| Isolated I/O | None | DI0/DI1 on pins 0 and 5, DO0/DO1 on pins 8 and 9 | DI0/DI1 on pins 0 and 5, DO0/DO1 on pins 6 and 7 |
+| RTC | None | PCF85063 on the I²C bus | PCF85063 on the I²C bus |
+| Audio | None | None | ES8311 codec, ES7210 microphone ADC |
+| Power | USB-C 5 V | USB-C 5 V or 7–36 V terminal | USB-C |
+
+**4.3B:** use `config.yaml` unchanged. Do not use `can.yaml` as is: remove the `usb_can_select` switch (pin 5
+is a digital input on this board) and set `tx_pin: GPIO15` and `rx_pin: GPIO16`. Waveshare lists the RS485 port
+on GPIO44 (TXD) and GPIO43 (RXD). These are the UART0 pins the logger uses, so when RS485 is in use set
+`hardware_uart: USB_SERIAL_JTAG` or `baud_rate: 0` on the logger, and in `rs485.yaml` set the two pins (swap
+them if no data arrives; Waveshare's TX/RX labels are not consistent). The RTC can be added
+with the [`pcf85063`](https://esphome.io/components/time/pcf85063/) time platform. The digital outputs are CH422G
+pins 8 and 9 (`mode: OUTPUT_OPEN_DRAIN`) and the digital inputs are pins 0 and 5 (`mode: INPUT`). The CH422G
+switches pins 0–7 between input and output together, so reading an input briefly releases the touch reset,
+backlight and LCD reset lines; this has not been tested on the board.
+
+**4.3C:** this configuration does not apply directly. The board uses a different I/O expander that needs an
+external component, so the display model's CH422G reset and enable pins cannot be used: configure `mipi_rgb`
+with the `RPI` model and the explicit pins and timings, and drive the touch reset and backlight through the
+new expander. See [pull request #1633](https://github.com/esphome/devices.esphome.io/pull/1633) for a 4.3C
+configuration.
 
 ## Flashing
 
@@ -35,15 +71,17 @@ This configuration requires ESPHome 2026.12.0 or newer.
 
 | Feature | Status |
 | ------- | ------ |
-| Display | Supported (`mipi_rgb` model `ESP32-S3-TOUCH-LCD-4.3`), tested |
-| Touchscreen | Supported (`gt911`), tested |
-| Backlight | On/off only, through CH422G pin 2; no PWM dimming; tested |
+| Display | Supported (`mipi_rgb` model `ESP32-S3-TOUCH-LCD-4.3`), tested on a 4.3B |
+| Touchscreen | Supported (`gt911`), tested on a 4.3B |
+| Backlight | On/off only, through CH422G pin 2; no PWM dimming; tested on a 4.3B |
 | CAN | Configured (`esp32_can`), untested; disconnects the native USB port |
 | RS485 | Configured (`uart`), untested |
 | microSD card | Not supported by ESPHome core (the card is wired for SPI with chip select on the expander) |
-| RTC | Not present on this board |
+| RTC | Not present on the 4.3 (the 4.3B and 4.3C have a PCF85063) |
 
 ## Pin Mapping
+
+These are the pins of the original 4.3. For the 4.3B and 4.3C, see [Variants](#variants).
 
 | Function | Pin |
 | -------- | --- |
@@ -88,16 +126,17 @@ automatically.
 
 ### CAN
 
-CAN uses GPIO19 and GPIO20, the same pins as the native USB port. The switch below sets CH422G pin 5 high to
-connect them to the TJA1051 transceiver. Flashing and logs over the **USB TO UART** port are not affected.
+On the original 4.3, CAN uses GPIO19 and GPIO20, the same pins as the native USB port. The switch below
+sets CH422G pin 5 high to connect them to the TJA1051 transceiver. Flashing and logs over the **USB TO UART**
+port are not affected.
 
 ```yaml file=can.yaml
 ```
 
 ### RS485
 
-The SP3485 transceiver switches direction on its own, so the UART needs no flow control pin. The 120 Ω
-termination resistor is enabled by a jumper on the board.
+These are the original 4.3 pins. The SP3485 transceiver switches direction on its own, so the UART needs no
+flow control pin. The 120 Ω termination resistor is enabled by a jumper on the board.
 
 ```yaml file=rs485.yaml
 ```
