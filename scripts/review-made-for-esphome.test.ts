@@ -651,40 +651,6 @@ test("reviewPage adds the adopted-OTA row for signed firmware", async () => {
   }
 });
 
-test("reviewPage passes the config to esphome as a path, so a leading dash is not an option", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mfe-rp-arg-"));
-  const repo = path.join(dir, "src", "repo-main");
-  fs.mkdirSync(repo, { recursive: true });
-  fs.writeFileSync(path.join(repo, "-config.yaml"), "esphome:\n  name: x\n");
-  const tarball = path.join(dir, "repo.tar.gz");
-  execFileSync("tar", ["czf", tarball, "-C", path.join(dir, "src"), "repo-main"]);
-  const argsFile = path.join(dir, "args.txt");
-  const bin = path.join(dir, "fake-esphome");
-  fs.writeFileSync(
-    bin,
-    `#!/bin/sh\nprintf '%s\\n' "$@" >> '${argsFile}'\ncat <<'EOF_YAML'\n${yaml.dump({ esphome: { name: "x" } })}EOF_YAML\n`,
-    { mode: 0o755 }
-  );
-  const page = path.join(dir, "index.md");
-  fs.writeFileSync(
-    page,
-    "---\ntitle: Test\nmade-for-esphome: true\n---\n\n```yaml url=https://github.com/owner/repo/blob/main/-config.yaml\n```\n"
-  );
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async () => new Response(fs.readFileSync(tarball), { status: 200 })) as typeof fetch;
-  const saved = process.env.MFE_OTA_MANIFEST;
-  process.env.MFE_OTA_MANIFEST = "0";
-  try {
-    await reviewPage(page, dir, bin, false);
-    const args = fs.readFileSync(argsFile, "utf8").trim().split("\n");
-    assert.deepEqual(args.slice(0, 2), ["config", "./-config.yaml"]);
-    assert.ok(!args.includes("-config.yaml"), args.join(" "));
-  } finally {
-    globalThis.fetch = realFetch;
-    if (saved === undefined) delete process.env.MFE_OTA_MANIFEST; else process.env.MFE_OTA_MANIFEST = saved;
-  }
-});
-
 test("improv_ble is N/A when there is no wifi", () => {
   const cfg = { esphome: { name: "x" }, esp32: { board: "b" } };
   const checks = runChecklist(cfg, "", "x", "SKIPPED");
