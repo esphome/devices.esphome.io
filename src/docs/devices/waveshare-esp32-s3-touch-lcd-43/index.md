@@ -23,7 +23,11 @@ See the [Waveshare documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-
 ## Flashing
 
 Connect the USB-C port labelled **USB TO UART**, which goes to the on-board CH343 USB-serial chip. If the board
-does not enter download mode by itself, hold **BOOT**, press **RESET**, then release **BOOT**.
+does not enter download mode by itself, hold **BOOT**, press **RESET**, then release **BOOT**. After flashing,
+press **RESET** if the board stays in download mode.
+
+The example sets `logger: hardware_uart: UART0` so logs appear on the **USB TO UART** port; by default ESPHome
+logs to the ESP32-S3 native USB port instead.
 
 ## ESPHome Support
 
@@ -31,11 +35,11 @@ This configuration requires ESPHome 2026.12.0 or newer.
 
 | Feature | Status |
 | ------- | ------ |
-| Display | Supported (`mipi_rgb` model `ESP32-S3-TOUCH-LCD-4.3`) |
-| Touchscreen | Supported (`gt911`) |
-| Backlight | On/off only, through CH422G pin 2; no PWM dimming |
-| CAN | Supported (`esp32_can`); disconnects the native USB port |
-| RS485 | Supported (`uart`) |
+| Display | Supported (`mipi_rgb` model `ESP32-S3-TOUCH-LCD-4.3`), tested |
+| Touchscreen | Supported (`gt911`), tested |
+| Backlight | On/off only, through CH422G pin 2; no PWM dimming; tested |
+| CAN | Configured (`esp32_can`), untested; disconnects the native USB port |
+| RS485 | Configured (`uart`), untested |
 | microSD card | Not supported by ESPHome core (the card is wired for SPI with chip select on the expander) |
 | RTC | Not present on this board |
 
