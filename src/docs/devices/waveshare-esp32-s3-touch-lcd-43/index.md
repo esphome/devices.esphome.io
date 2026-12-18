@@ -38,20 +38,26 @@ identically).
 | Isolated I/O | None | DI0/DI1 on pins 0 and 5, DO0/DO1 on pins 8 and 9 | DI0/DI1 on pins 0 and 5, DO0/DO1 on pins 6 and 7 |
 | RTC | None | PCF85063 on the I²C bus | PCF85063 on the I²C bus |
 | Audio | None | None | ES8311 codec, ES7210 microphone ADC |
+| USB-C for flashing and logs | CH343 USB-serial on UART0 | ESP32-S3 native USB (GPIO19/GPIO20) | Not checked |
 | Power | USB-C 5 V | USB-C 5 V or 7–36 V terminal | USB-C |
 
-**4.3B:** use `config.yaml` unchanged. Do not use `can.yaml` as is: remove the `usb_can_select` switch (pin 5
-is a digital input on this board) and set `tx_pin: GPIO15` and `rx_pin: GPIO16`. Waveshare lists the RS485 port
-on GPIO44 (TXD) and GPIO43 (RXD). These are the UART0 pins the logger uses, so when RS485 is in use set
-`hardware_uart: USB_SERIAL_JTAG` or `baud_rate: 0` on the logger, and in `rs485.yaml` set the two pins (swap
-them if no data arrives; Waveshare's TX/RX labels are not consistent). The RTC works with the
-[`pcf85063`](https://esphome.io/components/time/pcf85063/) time platform (tested: written, read back and kept
-across a reset; time was lost on power removal, and backup from the CR927 cell holder was not tested). The
-digital outputs are CH422G pins 8 and 9 (`mode: OUTPUT_OPEN_DRAIN`) and the digital inputs are pins 0 and 5
-(`mode: INPUT`). The CH422G
-switches pins 0–7 between input and output together, so reading an input briefly releases the touch reset,
-backlight and LCD reset lines. Polling both inputs had no visible effect on the display or touchscreen in testing;
-the inputs read 1 with nothing connected, and switching them and the outputs has not been tested.
+**4.3B:** start from `config.yaml` and change the following:
+
+- **Logger:** the USB-C port is the ESP32-S3 native USB, not a USB-serial chip, so set
+  `hardware_uart: USB_SERIAL_JTAG` (the ESPHome default). With `UART0` the logs go to the RS485 port. Each
+  reset of the chip re-enumerates the USB port on the host.
+- **CAN:** remove the `usb_can_select` switch from `can.yaml` (pin 5 is a digital input on this board) and set
+  `tx_pin: GPIO15` and `rx_pin: GPIO16`.
+- **RS485:** Waveshare lists GPIO44 as TXD and GPIO43 as RXD; set these in `rs485.yaml`, and swap them if no
+  data arrives (Waveshare's TX/RX labels are not consistent).
+- **RTC:** add the [`pcf85063`](https://esphome.io/components/time/pcf85063/) time platform. Tested: written,
+  read back and kept across a reset. Time was lost on power removal; backup from the CR927 cell holder was not
+  tested.
+- **Isolated I/O:** the digital outputs are CH422G pins 8 and 9 (`mode: OUTPUT_OPEN_DRAIN`) and the digital
+  inputs are pins 0 and 5 (`mode: INPUT`). The CH422G switches pins 0–7 between input and output together, so
+  reading an input briefly releases the touch reset, backlight and LCD reset lines. Polling both inputs had no
+  visible effect on the display or touchscreen in testing. The inputs read 1 with nothing connected; switching
+  them and the outputs has not been tested.
 
 **4.3C:** this configuration does not apply directly. The board uses a different I/O expander that needs an
 external component, so the display model's CH422G reset and enable pins cannot be used: configure `mipi_rgb`
