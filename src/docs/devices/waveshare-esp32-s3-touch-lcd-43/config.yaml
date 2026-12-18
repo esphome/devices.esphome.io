@@ -1,0 +1,42 @@
+esphome:
+  name: waveshare-touch-lcd-43
+  friendly_name: Waveshare Touch LCD 4.3
+  min_version: 2025.9.2
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  hardware_uart: UART0
+
+wifi:
+  ap:
+
+i2c:
+  id: i2c_bus
+  sda: GPIO8
+  scl: GPIO9
+
+ch422g:
+  - id: board_expander
+
+display:
+  - platform: mipi_rgb
+    model: ESP32-S3-TOUCH-LCD-4.3
+    id: main_display
+
+touchscreen:
+  - platform: gt911
+    id: main_touchscreen
+    display: main_display
+    interrupt_pin: GPIO4
+    reset_pin:
+      ch422g: board_expander
+      number: 1

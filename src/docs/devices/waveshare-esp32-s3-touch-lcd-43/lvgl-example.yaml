@@ -1,0 +1,27 @@
+lvgl:
+  id: main_lvgl
+  displays:
+    - main_display
+  touchscreens:
+    - main_touchscreen
+  widgets:
+    - label:
+        id: hello_label
+        align: TOP_MID
+        y: 40
+        text_font: montserrat_28
+        text: "Hello from ESPHome"
+    - button:
+        id: hello_button
+        align: CENTER
+        width: 240
+        height: 80
+        widgets:
+          - label:
+              id: hello_button_label
+              align: CENTER
+              text: "Touch me"
+        on_press:
+          - lvgl.label.update:
+              id: hello_label
+              text: "Touched"

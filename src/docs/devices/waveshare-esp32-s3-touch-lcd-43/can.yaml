@@ -1,0 +1,25 @@
+# The CAN transceiver shares GPIO19/GPIO20 with the native USB port.
+# CH422G pin 5 high routes them to CAN, low routes them to USB.
+switch:
+  - platform: gpio
+    id: usb_can_select
+    name: CAN bus enabled
+    restore_mode: ALWAYS_ON
+    pin:
+      ch422g: board_expander
+      number: 5
+
+canbus:
+  - platform: esp32_can
+    id: can_bus
+    tx_pin: GPIO20
+    rx_pin: GPIO19
+    can_id: 0x100
+    bit_rate: 125kbps
+    on_frame:
+      - can_id: 0
+        can_id_mask: 0
+        then:
+          - logger.log:
+              format: "CAN frame 0x%03lx, %u bytes"
+              args: [can_id, x.size()]
