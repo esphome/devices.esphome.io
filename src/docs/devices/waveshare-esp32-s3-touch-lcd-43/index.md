@@ -78,7 +78,8 @@ logs to the ESP32-S3 native USB port instead.
 
 ## ESPHome Support
 
-This configuration requires ESPHome 2026.12.0 or newer.
+This configuration requires ESPHome 2025.9.2 or newer. The `ESP32-S3-TOUCH-LCD-4.3` display model was added in
+2025.9.0, and 2025.9.2 corrected its colour order.
 
 | Feature | Status |
 | ------- | ------ |
