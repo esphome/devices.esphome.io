@@ -8,6 +8,8 @@ difficulty: 2
 project-url: https://www.waveshare.com/esp32-s3-touch-lcd-4.3.htm
 ---
 
+![Waveshare ESP32-S3-Touch-LCD-4.3B running the ESPHome LVGL example](waveshare-esp32-s3-touch-lcd-4.3b.jpg "Waveshare ESP32-S3-Touch-LCD-4.3B running the LVGL example from this page")
+
 The Waveshare ESP32-S3-Touch-LCD-4.3 is a development board with a 4.3 inch 800×480 IPS panel driven over a
 16-bit RGB interface by an ST7262 controller, and a GT911 capacitive touchscreen. It is built around an
 ESP32-S3-WROOM-1-N16R8 module (16 MB flash, 8 MB octal PSRAM). A CH422G I/O expander drives the LCD reset, the
