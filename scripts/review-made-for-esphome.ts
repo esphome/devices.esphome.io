@@ -627,6 +627,12 @@ function runStreaming(
   });
 }
 
+// The name comes from the reviewed repo. "./" keeps one that starts with "-"
+// from being read as an esphome option.
+function configArg(configFile: string): string {
+  return path.isAbsolute(configFile) ? configFile : `./${configFile}`;
+}
+
 async function runEsphome(
   bin: string,
   subcommand: "config" | "compile",
@@ -636,7 +642,7 @@ async function runEsphome(
 ): Promise<ExecResult> {
   log(`  running \`esphome ${subcommand} ${configFile}\` (timeout ${Math.round(timeoutMs / 1000)}s)`);
   const started = Date.now();
-  const res = await runStreaming(bin, [subcommand, configFile], {
+  const res = await runStreaming(bin, [subcommand, configArg(configFile)], {
     cwd,
     timeoutMs,
     // `config` stdout is the whole expanded YAML; only `compile` is worth
