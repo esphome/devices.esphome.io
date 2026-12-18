@@ -1548,6 +1548,14 @@ async function captureLog(fn: () => Promise<void>): Promise<string[]> {
 
 const LIMITS = { captureLimit: 1024 * 1024, keepTail: true };
 
+// Runs a shell snippet as an executable file, so the tests do not call
+// runStreaming with `sh -c`.
+function shScript(body: string): string {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mfe-sh-")), "run.sh");
+  fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  return file;
+}
+
 test("stamp is an mm:ss elapsed-time prefix", () => {
   assert.match(stamp(), /^\[\d{2,}:\d{2}\]$/);
 });
@@ -1555,7 +1563,7 @@ test("stamp is an mm:ss elapsed-time prefix", () => {
 test("runStreaming captures output and echoes complete lines live", async () => {
   let res: Awaited<ReturnType<typeof runStreaming>> | undefined;
   const lines = await captureLog(async () => {
-    res = await runStreaming("sh", ["-c", "printf 'one\\n\\ntwo\\n'; printf 'err\\n' >&2; printf 'tail'"], {
+    res = await runStreaming(shScript("printf 'one\\n\\ntwo\\n'; printf 'err\\n' >&2; printf 'tail'"), [], {
       timeoutMs: 10000,
       stream: true,
       label: "test",
@@ -1573,7 +1581,7 @@ test("runStreaming captures output and echoes complete lines live", async () => 
 test("runStreaming stays quiet when streaming is off and reports a non-zero exit", async () => {
   let res: Awaited<ReturnType<typeof runStreaming>> | undefined;
   const lines = await captureLog(async () => {
-    res = await runStreaming("sh", ["-c", "echo hidden; exit 3"], { timeoutMs: 10000, stream: false, label: "test", ...LIMITS });
+    res = await runStreaming(shScript("echo hidden; exit 3"), [], { timeoutMs: 10000, stream: false, label: "test", ...LIMITS });
   });
   assert.deepEqual(lines, []);
   assert.equal(res?.ok, false);
@@ -1600,7 +1608,7 @@ test("runStreaming kills a command at the timeout and prints a heartbeat while s
 test("runStreaming bounds the pending line buffer and splits on carriage returns", async () => {
   let res: Awaited<ReturnType<typeof runStreaming>> | undefined;
   const lines = await captureLog(async () => {
-    res = await runStreaming("sh", ["-c", "printf 'a\\rb\\rc'; printf 'xxxxxxxxxxxx'"], {
+    res = await runStreaming(shScript("printf 'a\\rb\\rc'; printf 'xxxxxxxxxxxx'"), [], {
       timeoutMs: 10000,
       stream: true,
       label: "cr",
@@ -1624,8 +1632,8 @@ test("runStreaming echoes a line while the child is still running", async () => 
   };
   try {
     const done = runStreaming(
-      "sh",
-      ["-c", `echo first; while [ ! -f ${release} ]; do sleep 0.05; done; echo last`],
+      shScript(`echo first; while [ ! -f ${release} ]; do sleep 0.05; done; echo last`),
+      [],
       { timeoutMs: 30000, stream: true, label: "live", ...LIMITS }
     );
     // The child cannot exit until released, so seeing "first" proves it was
@@ -1647,7 +1655,7 @@ test("runStreaming echoes a line while the child is still running", async () => 
 
 test("runStreaming timeout takes down the whole process tree", async () => {
   const started = Date.now();
-  const res = await runStreaming("sh", ["-c", "sleep 30 & sleep 30"], {
+  const res = await runStreaming(shScript("sleep 30 & sleep 30"), [], {
     timeoutMs: 200,
     stream: false,
     label: "tree",
@@ -1661,7 +1669,7 @@ test("runStreaming timeout takes down the whole process tree", async () => {
 
 test("runStreaming settles after the grace period when a descendant escapes the group", async () => {
   const started = Date.now();
-  const res = await runStreaming("sh", ["-c", "setsid sleep 4 & sleep 30"], {
+  const res = await runStreaming(shScript("setsid sleep 4 & sleep 30"), [], {
     timeoutMs: 200,
     stream: false,
     label: "escape",
@@ -1680,8 +1688,8 @@ test("runStreaming sweeps a SIGTERM-ignoring descendant when the direct child ex
   // close as soon as the direct child dies and the run settles before the grace
   // period; only the final group sweep can stop it.
   const res = await runStreaming(
-    "sh",
-    ["-c", `sh -c 'trap "" TERM; echo $$ > ${pidFile}; exec sleep 20' >/dev/null 2>&1 & sleep 30`],
+    shScript(`sh -c 'trap "" TERM; echo $$ > ${pidFile}; exec sleep 20' >/dev/null 2>&1 & sleep 30`),
+    [],
     { timeoutMs: 500, stream: false, label: "sweep", graceMs: 20000, ...LIMITS }
   );
   assert.equal(res.timedOut, true);
@@ -1703,7 +1711,7 @@ test("runStreaming sweeps a SIGTERM-ignoring descendant when the direct child ex
 
 test("runStreaming arms only one grace timer when a timeout follows an overflow", async () => {
   const started = Date.now();
-  const res = await runStreaming("sh", ["-c", "setsid sleep 3 & yes x | head -c 100000; sleep 30"], {
+  const res = await runStreaming(shScript("setsid sleep 3 & yes x | head -c 100000; sleep 30"), [], {
     timeoutMs: 200,
     stream: false,
     label: "double",
@@ -1717,7 +1725,7 @@ test("runStreaming arms only one grace timer when a timeout follows an overflow"
 });
 
 test("runStreaming keeps only the tail when output exceeds the limit", async () => {
-  const res = await runStreaming("sh", ["-c", "i=0; while [ $i -lt 500 ]; do echo line$i; i=$((i+1)); done"], {
+  const res = await runStreaming(shScript("i=0; while [ $i -lt 500 ]; do echo line$i; i=$((i+1)); done"), [], {
     timeoutMs: 10000,
     stream: false,
     label: "tail",
@@ -1730,7 +1738,7 @@ test("runStreaming keeps only the tail when output exceeds the limit", async () 
 });
 
 test("runStreaming fails and stops the child when whole output exceeds the limit", async () => {
-  const res = await runStreaming("sh", ["-c", "yes x | head -c 100000; sleep 30"], {
+  const res = await runStreaming(shScript("yes x | head -c 100000; sleep 30"), [], {
     timeoutMs: 20000,
     stream: false,
     label: "overflow",
