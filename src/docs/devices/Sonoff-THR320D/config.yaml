@@ -1,0 +1,123 @@
+substitutions:
+  name: "sonoff-thr320d"
+  friendly_name: "Sonoff THR320D"
+
+esphome:
+  name: "${name}"
+  friendly_name: "${friendly_name}"
+  # supply the external temp/hum sensor with 3v power by pulling this GPIO high
+  on_boot:
+    - priority: 90
+      then:
+        - switch.turn_on: sensor_power
+
+esp32:
+  variant: esp32
+
+logger:
+  baud_rate: 0
+
+wifi:
+  power_save_mode: none
+  ap:
+
+# This will take care of the display automatically.
+# You don't need to tell it to print something to the display manually.
+# It'll update every 60s or so.
+display:
+  platform: tm1621
+  id: tm1621_display
+  cs_pin: GPIO17
+  data_pin: GPIO5
+  read_pin: GPIO23
+  write_pin: GPIO18
+  lambda: |-
+    it.printf(0, "%.1f", id(temperature).state);
+    it.display_celsius(true);
+    it.printf(1, "%.1f", id(humidity).state);
+    it.display_humidity(true);
+
+binary_sensor:
+  # single main button that also puts device into flash mode when held on boot
+  - platform: gpio
+    id: button
+    name: "Button"
+    pin:
+      number: GPIO0
+      mode: INPUT_PULLUP
+      inverted: true
+
+switch:
+  # internal momentary switch for main relay ON
+  - platform: gpio
+    id: main_relay_on
+    internal: true
+    pin:
+      number: GPIO22
+    interlock: [main_relay_off]
+    on_turn_on:
+      - delay: 500ms
+      - switch.turn_off: main_relay_on
+    restore_mode: ALWAYS_OFF
+  # internal momentary switch for main relay OFF
+  - platform: gpio
+    id: main_relay_off
+    internal: true
+    pin:
+      number: GPIO19
+    interlock: [main_relay_on]
+    on_turn_on:
+      - delay: 500ms
+      - switch.turn_off: main_relay_off
+    restore_mode: ALWAYS_OFF
+  # dry contact relay switch
+  - platform: gpio
+    id: dry_contact_relay
+    name: "Dry Contact Relay"
+    pin:
+      number: GPIO4
+    on_turn_on:
+      - switch.turn_on: green_led
+    on_turn_off:
+      - switch.turn_off: green_led
+  # Rightmost (green) LED; use as dry contact indicator
+  - platform: gpio
+    id: green_led
+    pin:
+      number: GPIO13
+      inverted: true
+  # Leftmost (red) LED that's used to indicate the relay being on/off
+  - platform: gpio
+    id: red_led
+    pin:
+      number: GPIO16
+      inverted: true
+  # This is needed to power the external temp/humidity sensor.
+  # It receives 3v from this pin, which is pulled up on boot.
+  - platform: gpio
+    id: sensor_power
+    internal: true
+    pin: GPIO27
+    restore_mode: ALWAYS_ON
+
+light:
+  # The middle (blue) LED is used as wifi status indicator.
+  - platform: status_led
+    name: "State"
+    pin:
+      number: GPIO15
+      inverted: true
+
+sensor:
+  # You need to specify here that it's an SI7021 sensor.
+  # This assumes you're using their device "Sonoff THS01"
+  - platform: dht
+    pin: GPIO25
+    model: SI7021
+    temperature:
+      name: "Temperature"
+      id: temperature
+    humidity:
+      name: "Humidity"
+      id: humidity
+    update_interval: 60s
