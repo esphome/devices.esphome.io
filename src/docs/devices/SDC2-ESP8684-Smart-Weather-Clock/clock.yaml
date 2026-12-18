@@ -1,0 +1,142 @@
+# Analogue clock face with an icon in the middle and the device's IP address.
+# Time comes from SNTP. Add your own wifi credentials, api and ota before flashing.
+esphome:
+  name: sdc2-clock
+  friendly_name: SDC2 Clock
+
+esp32:
+  board: esp32-c2-devkitm-1
+  variant: esp32c2
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_XTAL_FREQ_26: y
+
+logger:
+
+wifi:
+  ap: {}
+
+time:
+  - platform: sntp
+    id: clock_time
+    timezone: Europe/London
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      id: ip_addr
+      name: "IP Address"
+
+binary_sensor:
+  - platform: gpio
+    name: "Button"
+    id: button
+    pin:
+      number: GPIO18
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
+
+output:
+  - platform: ledc
+    pin: GPIO5
+    id: backlight_pwm
+    frequency: 1000Hz
+    inverted: true
+
+light:
+  - platform: monochromatic
+    output: backlight_pwm
+    name: "Backlight"
+    id: backlight
+    restore_mode: ALWAYS_ON
+
+spi:
+  clk_pin: GPIO1
+  mosi_pin: GPIO2
+
+font:
+  - file: "gfonts://Roboto"
+    id: font_num
+    size: 20
+  - file: "gfonts://Roboto"
+    id: font_ip
+    size: 16
+
+image:
+  - file: mdi:chip
+    id: center_icon
+    resize: 44x44
+    type: BINARY
+    transparency: chroma_key
+
+display:
+  - platform: mipi_spi
+    model: ST7789V
+    dc_pin: GPIO0
+    reset_pin: GPIO3
+    dimensions:
+      width: 240
+      height: 240
+      offset_width: 0
+      offset_height: 0
+    invert_colors: true
+    color_depth: 16
+    color_order: BGR
+    spi_mode: mode3
+    data_rate: 40MHz
+    buffer_size: 25%
+    update_interval: 1s
+    lambda: |-
+      const int cx = 120, cy = 120, R = 116;
+      auto face  = Color(20, 22, 36);
+      auto ring  = Color(3, 169, 244);
+      auto tick  = Color(150, 150, 160);
+      auto white = Color(255, 255, 255);
+      auto red   = Color(255, 82, 82);
+
+      it.fill(Color(0, 0, 0));
+      it.filled_circle(cx, cy, R, face);
+      for (int k = 0; k < 3; k++) it.circle(cx, cy, R - k, ring);
+
+      for (int i = 0; i < 60; i++) {
+        float a = i * 6.0f * M_PI / 180.0f;
+        float s = sinf(a), c = cosf(a);
+        bool hour = (i % 5 == 0);
+        int r1 = R - 6, r2 = R - (hour ? 18 : 10);
+        it.line(cx + r1 * s, cy - r1 * c, cx + r2 * s, cy - r2 * c, hour ? white : tick);
+      }
+
+      const int rn = R - 32;
+      it.print(cx, cy - rn, id(font_num), white, TextAlign::CENTER, "12");
+      it.print(cx + rn, cy, id(font_num), white, TextAlign::CENTER, "3");
+      it.print(cx, cy + rn, id(font_num), white, TextAlign::CENTER, "6");
+      it.print(cx - rn, cy, id(font_num), white, TextAlign::CENTER, "9");
+
+      it.image(cx, cy - 24, id(center_icon), ImageAlign::CENTER, ring, face);
+      if (id(ip_addr).has_state())
+        it.print(cx, cy + 38, id(font_ip), white, TextAlign::CENTER, id(ip_addr).state.c_str());
+
+      auto t = id(clock_time).now();
+      if (t.is_valid()) {
+        float mn = t.minute + t.second / 60.0f;
+        float hr = (t.hour % 12) + mn / 60.0f;
+        auto hand = [&](float frac, int len, int w, Color col) {
+          float a = frac * 2.0f * M_PI;
+          float s = sinf(a), c = cosf(a);
+          int x2 = cx + len * s, y2 = cy - len * c;
+          int px = w * c, py = w * s;
+          it.filled_triangle(cx + px, cy + py, cx - px, cy - py, x2, y2, col);
+        };
+        hand(hr / 12.0f, 58, 5, white);
+        hand(mn / 60.0f, 88, 4, white);
+        float sa = t.second / 60.0f * 2.0f * M_PI;
+        it.line(cx, cy, cx + 98 * sinf(sa), cy - 98 * cosf(sa), red);
+      }
+      it.filled_circle(cx, cy, 5, red);
