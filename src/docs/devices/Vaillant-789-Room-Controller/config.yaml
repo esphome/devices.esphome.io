@@ -1,0 +1,72 @@
+# Hardware only (ESP32-C3 SuperMini). The complete firmware with all modes,
+# Home Assistant entities and the boiler control logic is linked below.
+esphome:
+  name: vaillant-789
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+wifi:
+  # SuperMini antenna: full power often fails with "Auth Expired"
+  output_power: 8.5dB
+  ap:
+
+i2c:
+  sda: GPIO8
+  scl: GPIO9
+
+spi:
+  clk_pin: GPIO4
+  mosi_pin: GPIO6
+
+output:
+  # PWM -> PC817 optocoupler -> RC filter -> LM358 -> boiler terminal 7
+  # inverted: the optocoupler inverts the signal (level 1.0 = high voltage at terminal 7)
+  - platform: ledc
+    id: pwm_789
+    pin: GPIO3
+    frequency: 500 Hz
+    inverted: true
+
+sensor:
+  - platform: sht3xd
+    address: 0x44
+    temperature:
+      name: "Room temperature"
+    humidity:
+      name: "Humidity"
+  - platform: rotary_encoder
+    name: "Knob"
+    resolution: 2
+    pin_a:
+      number: GPIO21
+      mode: INPUT_PULLUP
+    pin_b:
+      number: GPIO20
+      mode: INPUT_PULLUP
+
+binary_sensor:
+  - platform: gpio
+    name: "Knob button"
+    pin:
+      number: GPIO0
+      mode: INPUT_PULLUP
+      inverted: true
+
+display:
+  # Waveshare 2.9" V2 (old 8-pin module without PWR pin)
+  - platform: waveshare_epaper
+    cs_pin: GPIO7
+    dc_pin: GPIO5
+    reset_pin: GPIO10
+    busy_pin: GPIO1
+    model: 2.90inv2-r2
+    rotation: 270
+    update_interval: 60s
+    lambda: |-
+      it.rectangle(0, 0, it.get_width(), it.get_height());
