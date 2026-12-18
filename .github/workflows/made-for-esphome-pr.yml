@@ -4,10 +4,17 @@ name: Made for ESPHome PR
 # request itself. The checks are run by the "Made for ESPHome Review" workflow,
 # which stays secret-free because it compiles contributor-supplied configs.
 #
-# intake (pull_request_target)
+# find-prs + intake (workflow_run: PR event, hourly schedule, workflow_dispatch)
 #   A PR that adds `made-for-esphome: true` to a device page is labeled
 #   `made-for-esphome` and converted to a draft, with a comment explaining what
-#   happens next. The draft is the merge gate while the automation runs.
+#   happens next. The draft is the merge gate while the automation runs. The
+#   "PR event" doorbell carries no data, so find-prs turns the trigger into PR
+#   numbers and intake reads each PR again from the API. The hourly sweep
+#   catches doorbell runs that were held for approval (a first-time
+#   contributor's PR can wait up to an hour for intake), and a dispatch with a
+#   pr-number re-runs intake for one PR. The `made-for-esphome` label makes
+#   intake a one-shot, and a PR that needs nothing gets no write at all (a
+#   write bumps `updated_at` and would keep it in every sweep).
 #
 # feedback (workflow_run: Made for ESPHome Review)
 #   Once the review finishes, its report becomes an esphome[bot]
@@ -22,40 +29,49 @@ name: Made for ESPHome PR
 #
 # SECURITY: every job here runs in the base-repo context with a writable
 # token, so none of them ever checks out or executes the PR's code. Intake
-# reads the diff through the API, and the workflow_run jobs take the pull
-# request from the triggering run and read artifacts only for report text and
-# verdicts. The one checkout is of the trusted base repo, to load the handler
-# scripts.
+# reads the diff and the pages through the API, and the feedback and promote
+# jobs take the pull request from the triggering run and read artifacts only
+# for report text and verdicts. Every checkout is of the trusted default
+# branch, only to load the handler scripts. workflow_run only fires for this
+# repository's own workflows, so a fork can't start these jobs with a
+# workflow of the same name. PR numbers reach scripts only through `env:`.
 
 on:
-  pull_request_target:
-    types:
-      - opened
-      - reopened
-      - synchronize
-    paths:
-      - "src/docs/devices/**"
   workflow_run:
     workflows:
       - CI
       - Made for ESPHome Review
+      - PR event
     types:
       - completed
+  schedule:
+    - cron: "17 * * * *"  # catches doorbell runs that were held for approval
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Pull request number
+        required: true
 
 permissions: {}
 
 jobs:
-  intake:
-    name: Draft and label new submissions
+  find-prs:
+    name: Find pull requests for intake
     runs-on: ubuntu-latest
-    # Intake is a one-shot: the `made-for-esphome` label records that it ran.
+    timeout-minutes: 5
+    # The doorbell for pull requests, the sweep, or a manual run. The other
+    # workflow_run triggers belong to the feedback and promote jobs. The
+    # doorbell's conclusion doesn't matter: it carries no data, and intake
+    # decides from the pull request's current state.
     if: >-
-      github.event_name == 'pull_request_target'
-      && !contains(github.event.pull_request.labels.*.name, 'made-for-esphome')
+      github.event_name != 'workflow_run'
+      || (github.event.workflow_run.name == 'PR event'
+        && github.event.workflow_run.event == 'pull_request')
     permissions:
-      contents: read  # to check out the script below and read the changed pages
-      issues: write  # labels are an issues-level resource
-      pull-requests: write  # to convert the PR to a draft and comment on it
+      contents: read  # to check out the script below
+      pull-requests: read  # to list open pull requests
+    outputs:
+      numbers: ${{ steps.find.outputs.numbers }}
     steps:
       - name: Checkout scripts
         uses: actions/checkout@v7.0.1
@@ -63,16 +79,106 @@ jobs:
           sparse-checkout: |
             .github/scripts
           sparse-checkout-cone-mode: false
+          persist-credentials: false
 
-      # Uses the default GITHUB_TOKEN rather than the app token: intake reads
-      # the changed pages through the contents API, and pull_request_target
-      # already runs in the base-repo context with write access.
-      - name: Draft and label the pull request
+      - name: Find pull requests
+        id: find
         uses: actions/github-script@v9.0.0
+        env:
+          PR_NUMBER: ${{ inputs.pr-number }}
         with:
           script: |
-            const script = require('./.github/scripts/mfe-intake.cjs');
-            await script({ github, context, core });
+            const { findPullRequests } = require('./.github/scripts/find-pull-requests.cjs');
+            const numbers = await findPullRequests({
+              github,
+              context,
+              prNumber: process.env.PR_NUMBER,
+            });
+            core.info(`Pull requests to check: ${numbers.join(', ') || 'none'}`);
+            core.setOutput('numbers', JSON.stringify(numbers));
+
+  intake:
+    name: Draft and label new submissions
+    needs: find-prs
+    if: needs.find-prs.outputs.numbers != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.find-prs.outputs.numbers) }}
+    # One intake at a time per PR, so two runs can't both comment. A queued run
+    # reads the PR again and finds the label the first one added. A pending run
+    # replaced by a newer one loses nothing, since each run reads the PR afresh
+    # and the sweep reconciles the rest. The matrix is bounded by the open PRs,
+    # far below the 256-job limit.
+    concurrency:
+      group: ${{ github.workflow }}-intake-${{ matrix.pr }}
+      cancel-in-progress: false
+    permissions:
+      contents: read  # to check out the script below and read the changed pages
+      pull-requests: read  # to read the pull request and its changed files
+    steps:
+      # Check out the base repo (default branch, trusted) only to load the
+      # handler script, never the PR's code.
+      - name: Checkout scripts
+        uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            .github/scripts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # Reads only, with GITHUB_TOKEN. Outputs the head SHA when the PR is a
+      # new submission, so the app token is minted only for those. That also
+      # keeps the key out of runs started for Dependabot PRs, which may lack
+      # the secret and never flag a device page.
+      - name: Check whether the pull request is a new submission
+        id: check
+        uses: actions/github-script@v9.0.0
+        env:
+          PR_NUMBER: ${{ matrix.pr }}
+        with:
+          script: |
+            const { check } = require('./.github/scripts/mfe-intake.cjs');
+            const headSha = await check({
+              github,
+              core,
+              ...context.repo,
+              prNumber: Number(process.env.PR_NUMBER),
+            });
+            core.setOutput('head-sha', headSha);
+
+      # The writes come from esphome[bot]: convertPullRequestToDraft has been
+      # refused to GITHUB_TOKEN ("Resource not accessible by integration").
+      # For a pull request, labels and comments need the pull-requests
+      # permission, not issues. The token is scoped to this repository.
+      - name: Generate a token
+        if: steps.check.outputs.head-sha != ''
+        id: generate-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.ESPHOME_GITHUB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ESPHOME_GITHUB_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Draft and label the pull request
+        if: steps.check.outputs.head-sha != ''
+        uses: actions/github-script@v9.0.0
+        env:
+          PR_NUMBER: ${{ matrix.pr }}
+          HEAD_SHA: ${{ steps.check.outputs.head-sha }}
+        with:
+          github-token: ${{ steps.generate-token.outputs.token }}
+          script: |
+            const { apply } = require('./.github/scripts/mfe-intake.cjs');
+            await apply({
+              github,
+              core,
+              ...context.repo,
+              prNumber: Number(process.env.PR_NUMBER),
+              headSha: process.env.HEAD_SHA,
+            });
 
   feedback:
     name: Post review and promote when green
