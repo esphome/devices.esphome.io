@@ -1,0 +1,34 @@
+substitutions:
+  name: canbus
+  friendly_name: CAN Bus Controller
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: az-delivery-devkit-v4
+  framework:
+    type: esp-idf
+
+logger:
+
+external_components:
+  - source: github://pr#20900
+    components: [toptronic]
+
+canbus:
+  - platform: esp32_can
+    id: cbus
+    tx_pin: GPIO22
+    rx_pin: GPIO21
+    can_id: 0 # unused
+    bit_rate: 50kbps # Hoval bus speed
+    rx_queue_len: 128
+
+toptronic:
+  - id: toptronic_hv # HomeVent
+    canbus_id: cbus
+    device_type: HV # WEZ, SOL, PS, FW, HK, MWA, GLT, HV, BM, GW
+    device_addr: 8
+    language: en # de, en, fr, it
