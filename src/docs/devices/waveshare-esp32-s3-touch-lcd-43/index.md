@@ -117,9 +117,12 @@ These are the pins of the original 4.3. For the 4.3B and 4.3C, see [Variants](#v
 | CAN TX | GPIO20 |
 | CAN RX | GPIO19 |
 
-The CH422G and the GT911 share the I²C bus. The pin assignments come from Waveshare's demo code (the
-`ESP32_Display_Panel` board definition and the RS485, TWAI and SD examples). Some Waveshare pages swap the RS485
-TX and RX labels; the values above match the demo code.
+The CH422G and the GT911 share the I²C bus. An I²C scan on a 4.3B finds the CH422G on `0x20`–`0x27` and
+`0x30`–`0x3F` (it answers on a range of addresses), the PCF85063 RTC on `0x51` and the GT911 on `0x5D`.
+
+The pin assignments come from Waveshare's demo code (the `ESP32_Display_Panel` board definition and the RS485,
+TWAI and SD examples). Some Waveshare pages swap the RS485 TX and RX labels; the values above match the demo
+code.
 
 ## Configuration
 
