@@ -67,8 +67,9 @@ board, I2C and the channel pins. Add your own `wifi`, `api` and `ota` settings.
 ```yaml file=config.yaml
 ```
 
-The full ready-to-flash configuration (Wi-Fi, API, OTA, web server) is [on
-GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2a1bbbee6ce45a71503cf444f15409c3794c2bf3/Configs/IoTsmart_XIAO_XIAO-ESP32-S3/iotextra-relay2-v3-02-iotsmart-xiao-v1-02-xiao-esp32s3-gpio.yaml).
+The full configuration (Wi-Fi, API, OTA, web server) is [on
+GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2a1bbbee6ce45a71503cf444f15409c3794c2bf3/Configs/IoTsmart_XIAO_XIAO-ESP32-S3/iotextra-relay2-v3-02-iotsmart-xiao-v1-02-xiao-esp32s3-gpio.yaml);
+it reads the Wi-Fi credentials from your `secrets.yaml`.
 The other carriers have their own files, linked in the table above.
 
 ![IoTextra Relay2, bottom view](iotextra-relay2-bottom.png "IoTextra Relay2, bottom view")
