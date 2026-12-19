@@ -73,8 +73,8 @@ the two ADS1115 converters and the four channels. Add your own `wifi`, `api` and
 ```
 
 The full configuration (Wi-Fi, API, OTA, web server) is [on
-GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTsmart_ESP32-S3/iotextra-analog-v3-12-iotsmart-esp32s3-v2-01-i2c.yaml); it reads the Wi-Fi
-credentials from your `secrets.yaml`.
+GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTsmart_ESP32-S3/iotextra-analog-v3-12-iotsmart-esp32s3-v2-01-i2c.yaml);
+it reads the Wi-Fi credentials from your `secrets.yaml`.
 The other carriers have their own files, linked in the table above.
 
 ![IoTextra Analog, 3D view](iotextra-analog-3d.webp "IoTextra Analog, 3D view")
