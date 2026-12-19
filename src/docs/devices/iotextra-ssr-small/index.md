@@ -71,8 +71,9 @@ the channel pins. Add your own `wifi`, `api` and `ota` settings.
 ```yaml file=config.yaml
 ```
 
-The full ready-to-flash configuration (Wi-Fi, API, OTA, web server) is [on
-GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2a1bbbee6ce45a71503cf444f15409c3794c2bf3/Configs/IoTsmart_ESP32-S3/iotextra-ssr-small-v3-02-iotsmart-esp32s3-v2-01-gpio.yaml).
+The full configuration (Wi-Fi, API, OTA, web server) is [on
+GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2a1bbbee6ce45a71503cf444f15409c3794c2bf3/Configs/IoTsmart_ESP32-S3/iotextra-ssr-small-v3-02-iotsmart-esp32s3-v2-01-gpio.yaml);
+it reads the Wi-Fi credentials from your `secrets.yaml`.
 The other carriers have their own files, linked in the table above.
 
 ![IoTextra SSR Small, bottom view](iotextra-ssr-small-bottom.png "IoTextra SSR Small, bottom view")
