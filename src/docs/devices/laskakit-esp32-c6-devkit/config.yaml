@@ -1,0 +1,61 @@
+substitutions:
+  name: laskakit-esp32-c6-devkit
+  friendly_name: LaskaKit ESP32-C6-DEVKit
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  on_boot:
+    - priority: 600
+      then:
+        # Initial state does not work for programmable LEDs
+        - light.turn_on:
+            id: status_light
+            state: ON
+
+esp32:
+  variant: esp32c6
+  framework:
+    type: esp-idf
+    advanced:
+      flash_chip: generic
+
+power_supply:
+  - pin: GPIO11
+    id: peripheral_power
+    # No way to specify a power source for i2c - enable always
+    enable_on_boot: true
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: status_light
+    default_transition_length: 0ms
+    power_supply: peripheral_power
+    rgb_order: GRB
+    pin: GPIO9
+    num_leds: 1
+    chipset: SK6812
+    name: "Indicator"
+    initial_state:
+      red: 99.6%
+      green: 52.9%
+      blue: 23.1%
+      color_mode: RGB
+      brightness: 42%
+
+binary_sensor:
+  - platform: gpio
+    name: Push button
+    pin:
+      number: GPIO23
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+
+i2c:
+  id: qwiic
+  scl_pullup_enabled: true
+  sda_pullup_enabled: true
+  sda: GPIO4
+  scl: GPIO5
