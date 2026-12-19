@@ -69,8 +69,8 @@ the two relays, the ADS1115 and the two analog channels. Add your own `wifi`, `a
 ```
 
 The full configuration (Wi-Fi, API, OTA, web server) is [on
-GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTsmart_ESP32-S3/iotextra-combo-v3-04-iotsmart-esp32s3-v1-02-gpio.yaml); it reads the Wi-Fi
-credentials from your `secrets.yaml`.
+GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTsmart_ESP32-S3/iotextra-combo-v3-04-iotsmart-esp32s3-v1-02-gpio.yaml);
+it reads the Wi-Fi credentials from your `secrets.yaml`.
 The other carriers have their own files, linked in the table above.
 
 ![IoTextra Combo, bottom view](iotextra-combo-bottom.webp "IoTextra Combo, bottom view")
