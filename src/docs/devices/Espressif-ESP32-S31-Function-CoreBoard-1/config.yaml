@@ -1,0 +1,44 @@
+esphome:
+  name: esp32-s31-coreboard-1
+
+esp32:
+  variant: ESP32S31
+  board: esp32-s31-coreboard-1
+  flash_size: 16MB
+  flash_mode: qio
+  flash_frequency: 80MHz
+  framework:
+    advanced:
+      flash_chip: generic
+
+psram:
+  mode: octal
+  speed: 200MHz
+  ignore_not_found: false
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG # Can also use UART0 via onboard USB-UART adapter
+
+binary_sensor:
+  - platform: gpio
+    id: boot_button
+    name: BOOT Button
+    pin:
+      number: GPIO61
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+      ignore_strapping_warning: true
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: rgb_led
+    name: RGB LED
+    pin:
+      number: GPIO60
+      ignore_strapping_warning: true
+    num_leds: 1
+    chipset: WS2812
+    channel_colors: GRB
+    rmt_symbols: 48

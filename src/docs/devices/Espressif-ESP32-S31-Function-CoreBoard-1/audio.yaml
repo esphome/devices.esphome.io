@@ -1,0 +1,55 @@
+audio_dac:
+  - platform: es8311
+    id: es8311_dac
+    i2c_id: es8311_i2c_bus
+    address: 0x18
+    sample_rate: 16000
+    bits_per_sample: 16bit
+
+i2c:
+  - id: es8311_i2c_bus
+    scl: GPIO50
+    sda: GPIO51
+    frequency: 400kHz
+
+i2s_audio:
+  id: i2s_audio_bus
+  i2s_mclk_pin: GPIO52
+  i2s_bclk_pin: GPIO53
+  i2s_lrclk_pin: GPIO55
+
+microphone:
+  - platform: i2s_audio
+    id: es8311_microphone
+    adc_type: external
+    i2s_audio_id: i2s_audio_bus
+    i2s_din_pin: GPIO54
+    channel: left
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    use_apll: true
+
+output:
+  - platform: gpio
+    id: speaker_pa_ctrl
+    pin: GPIO57
+
+speaker:
+  - platform: i2s_audio
+    id: es8311_speaker
+    dac_type: external
+    audio_dac: es8311_dac
+    i2s_audio_id: i2s_audio_bus
+    i2s_dout_pin: GPIO56
+    channel: mono
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    use_apll: true
+
+switch:
+  # Instead of a switch, you could also control speaker_pa_ctrl via
+  # automations or use a power_supply component to turn it on at boot.
+  - platform: output
+    id: speaker_pa_switch
+    name: "Speaker Power Amplifier"
+    output: speaker_pa_ctrl
