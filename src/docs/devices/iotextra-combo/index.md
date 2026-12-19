@@ -34,14 +34,14 @@ carriers: [MTH-for-ESPHome](https://github.com/makethingshappy/MTH-for-ESPHome).
 
 | Combo version | Carrier | ESPHome configuration |
 | --- | --- | --- |
-| 3.04 | IoTsmart ESP32-S3 1.02 | [iotextra-combo-v3-04-iotsmart-esp32s3-v1-02-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTsmart_ESP32-S3/iotextra-combo-v3-04-iotsmart-esp32s3-v1-02-gpio.yaml) |
-| 3.04 | IoTsmart ESP32-S3 2.01 | [iotextra-combo-v3-04-iotsmart-esp32s3-v2-01-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTsmart_ESP32-S3/iotextra-combo-v3-04-iotsmart-esp32s3-v2-01-gpio.yaml) |
-| 3.04 | IoTsmart XIAO 1.02 + XIAO ESP32-S3 | [iotextra-combo-v3-04-iotsmart-xiao-v1-02-xiao-esp32s3-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTsmart_XIAO_XIAO-ESP32-S3/iotextra-combo-v3-04-iotsmart-xiao-v1-02-xiao-esp32s3-gpio.yaml) |
-| 3.04 | IoTsmart XIAO 2.01 + XIAO ESP32-S3 | [iotextra-combo-v3-04-iotsmart-xiao-v2-01-xiao-esp32s3-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTsmart_XIAO_XIAO-ESP32-S3/iotextra-combo-v3-04-iotsmart-xiao-v2-01-xiao-esp32s3-gpio.yaml) |
-| 3.04 | IoTbase NANO 3.06 + Waveshare ESP32-S3-Nano | [iotextra-combo-v3-04-iotbase-nano-v3-06-ws-esp32s3-nano-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTbase_NANO_Waveshare-ESP32-S3-NANO/iotextra-combo-v3-04-iotbase-nano-v3-06-ws-esp32s3-nano-gpio.yaml) |
-| 3.04 | IoTbase PICO 3.05 + Raspberry Pi Pico W | [iotextra-combo-v3-04-iotbase-pico-v3-05-pico-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTbase_PICO_Raspberry-Pi-Pico-W/iotextra-combo-v3-04-iotbase-pico-v3-05-pico-w-gpio.yaml) |
-| 3.04 | IoTbase PICO 3.05 + Raspberry Pi Pico 2 W | [iotextra-combo-v3-04-iotbase-pico-v3-05-pico2-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTbase_PICO_Raspberry-Pi-Pico-2-W/iotextra-combo-v3-04-iotbase-pico-v3-05-pico2-w-gpio.yaml) |
-| 3.04 | IoTbase PICO 3.06 + Raspberry Pi Pico 2 W | [iotextra-combo-v3-04-iotbase-pico-v3-06-pico2-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTbase_PICO_Raspberry-Pi-Pico-2-W/iotextra-combo-v3-04-iotbase-pico-v3-06-pico2-w-gpio.yaml) |
+| 3.04 | IoTsmart ESP32-S3 1.02 | [iotextra-combo-v3-04-iotsmart-esp32s3-v1-02-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2e9c034142fcaab2c74beffe69f5801d073e85ad/Configs/IoTsmart_ESP32-S3/iotextra-combo-v3-04-iotsmart-esp32s3-v1-02-gpio.yaml) |
+| 3.04 | IoTsmart ESP32-S3 2.01 | [iotextra-combo-v3-04-iotsmart-esp32s3-v2-01-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2e9c034142fcaab2c74beffe69f5801d073e85ad/Configs/IoTsmart_ESP32-S3/iotextra-combo-v3-04-iotsmart-esp32s3-v2-01-gpio.yaml) |
+| 3.04 | IoTsmart XIAO 1.02 + XIAO ESP32-S3 | [iotextra-combo-v3-04-iotsmart-xiao-v1-02-xiao-esp32s3-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2e9c034142fcaab2c74beffe69f5801d073e85ad/Configs/IoTsmart_XIAO_XIAO-ESP32-S3/iotextra-combo-v3-04-iotsmart-xiao-v1-02-xiao-esp32s3-gpio.yaml) |
+| 3.04 | IoTsmart XIAO 2.01 + XIAO ESP32-S3 | [iotextra-combo-v3-04-iotsmart-xiao-v2-01-xiao-esp32s3-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2e9c034142fcaab2c74beffe69f5801d073e85ad/Configs/IoTsmart_XIAO_XIAO-ESP32-S3/iotextra-combo-v3-04-iotsmart-xiao-v2-01-xiao-esp32s3-gpio.yaml) |
+| 3.04 | IoTbase NANO 3.06 + Waveshare ESP32-S3-Nano | [iotextra-combo-v3-04-iotbase-nano-v3-06-ws-esp32s3-nano-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2e9c034142fcaab2c74beffe69f5801d073e85ad/Configs/IoTbase_NANO_Waveshare-ESP32-S3-NANO/iotextra-combo-v3-04-iotbase-nano-v3-06-ws-esp32s3-nano-gpio.yaml) |
+| 3.04 | IoTbase PICO 3.05 + Raspberry Pi Pico W | [iotextra-combo-v3-04-iotbase-pico-v3-05-pico-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2e9c034142fcaab2c74beffe69f5801d073e85ad/Configs/IoTbase_PICO_Raspberry-Pi-Pico-W/iotextra-combo-v3-04-iotbase-pico-v3-05-pico-w-gpio.yaml) |
+| 3.04 | IoTbase PICO 3.05 + Raspberry Pi Pico 2 W | [iotextra-combo-v3-04-iotbase-pico-v3-05-pico2-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2e9c034142fcaab2c74beffe69f5801d073e85ad/Configs/IoTbase_PICO_Raspberry-Pi-Pico-2-W/iotextra-combo-v3-04-iotbase-pico-v3-05-pico2-w-gpio.yaml) |
+| 3.04 | IoTbase PICO 3.06 + Raspberry Pi Pico 2 W | [iotextra-combo-v3-04-iotbase-pico-v3-06-pico2-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2e9c034142fcaab2c74beffe69f5801d073e85ad/Configs/IoTbase_PICO_Raspberry-Pi-Pico-2-W/iotextra-combo-v3-04-iotbase-pico-v3-06-pico2-w-gpio.yaml) |
 
 ## GPIO and I2C
 
@@ -69,7 +69,7 @@ the two relays, the ADS1115 and the two analog channels. Add your own `wifi`, `a
 ```
 
 The full configuration (Wi-Fi, API, OTA, web server) is [on
-GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTsmart_ESP32-S3/iotextra-combo-v3-04-iotsmart-esp32s3-v1-02-gpio.yaml);
+GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/2e9c034142fcaab2c74beffe69f5801d073e85ad/Configs/IoTsmart_ESP32-S3/iotextra-combo-v3-04-iotsmart-esp32s3-v1-02-gpio.yaml);
 it reads the Wi-Fi credentials from your `secrets.yaml`.
 The other carriers have their own files, linked in the table above.
 
@@ -80,8 +80,8 @@ The other carriers have their own files, linked in the table above.
 - Mounting: on IoTsmart 2.xx (V-HOST connector) and on IoTbase carriers, Combo 3.04 (all SKUs) can be installed only
   with a spacer (Height Extender) or via a cable connection.
 - Each analog channel has its range in the `substitutions` block at the top of the configuration: ADC gain, scale
-  factor and unit. The comment above the block lists the values for every range. Set them to match the jumpers of the
-  module.
+  factor, unit and device class (`voltage` or `current`). The comment above the block lists the values for every
+  range. Set them to match the jumpers of the module.
 - Current input: connect the CS terminal of the channel to IN+ with a wire jumper; this switches in the 248.7 Ohm
   shunt.
 - The relays start in the off state (`restore_mode: ALWAYS_OFF`).

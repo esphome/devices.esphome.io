@@ -1,5 +1,5 @@
 # Hardware-only copy. Full configuration (Wi-Fi, API, OTA, web server):
-# https://github.com/makethingshappy/MTH-for-ESPHome/blob/97ad4cf951b5e344fdf05775a4629a28f3292711/Configs/IoTsmart_ESP32-S3/iotextra-combo-v3-04-iotsmart-esp32s3-v1-02-gpio.yaml
+# https://github.com/makethingshappy/MTH-for-ESPHome/blob/2e9c034142fcaab2c74beffe69f5801d073e85ad/Configs/IoTsmart_ESP32-S3/iotextra-combo-v3-04-iotsmart-esp32s3-v1-02-gpio.yaml
 # IoTextra Combo 3.04 + IoTsmart ESP32-S3 1.02 — relays via GPIO (HOST AP0, AP1), analog via I2C (ADS1115)
 # Source: IoTsmart/ESP32-S3/v.1.02/host-map.yaml + IoTextra-Combo/Combo/v.3.03_and_v.3.04/host-map.yaml
 # Relays RL1, RL2: active-low on the HOST line (relay on = 0)
@@ -7,19 +7,21 @@
 #   Vin [V]  = Vdiff * 105k / R           (R = 24.95k default -> factor 4.2084)
 #   Iin [mA] = Vin / 248.7 ohm * 1000      (R = 24.95k default -> factor 16.922)
 # Per-channel settings (substitutions below), R = 24.95k:
-#   range              gain    factor   unit
-#   0-10V / ±10V       4.096   4.2084   V
-#   0-5V  / ±5V        2.048   4.2084   V
-#   0-0.5V / ±0.5V     0.256   4.2084   V
-#   0-20/4-20/±20 mA   2.048   16.922   mA
-#   0-40 mA            4.096   16.922   mA
+#   range              gain    factor   unit   class
+#   0-10V / ±10V       4.096   4.2084   V      voltage
+#   0-5V  / ±5V        2.048   4.2084   V      voltage
+#   0-0.5V / ±0.5V     0.256   4.2084   V      voltage
+#   0-20/4-20/±20 mA   2.048   16.922   mA     current
+#   0-40 mA            4.096   16.922   mA     current
 substitutions:
   ai1_gain: "4.096"
   ai1_factor: "4.2084"
   ai1_unit: "V"
+  ai1_class: "voltage"
   ai2_gain: "4.096"
   ai2_factor: "4.2084"
   ai2_unit: "V"
+  ai2_class: "voltage"
 
 esphome:
   name: combo-iotsmart-s3
@@ -60,6 +62,7 @@ sensor:
     multiplexer: A0_A1
     gain: ${ai1_gain}
     unit_of_measurement: ${ai1_unit}
+    device_class: ${ai1_class}
     accuracy_decimals: 3
     update_interval: 2s
     filters:
@@ -70,6 +73,7 @@ sensor:
     multiplexer: A2_A3
     gain: ${ai2_gain}
     unit_of_measurement: ${ai2_unit}
+    device_class: ${ai2_class}
     accuracy_decimals: 3
     update_interval: 2s
     filters:
