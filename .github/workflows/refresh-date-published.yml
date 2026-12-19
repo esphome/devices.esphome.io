@@ -1,0 +1,69 @@
+name: Date-published suggestions
+
+# commit-date-published.yml falls back to a request-changes review suggesting
+# today's UTC date when it can't push the date-published update to a pull
+# request branch. Just after midnight UTC this moves every unapplied
+# suggestion to the new date. After every push to a pull request (signalled by
+# the data-free PR event workflow, so fork PRs are handled in this trusted
+# context) it dismisses the review once the suggestion has been applied.
+
+on:
+  workflow_run:
+    workflows: [PR event]
+    types: [completed]
+  schedule:
+    - cron: "5 0 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# One group per pull request head, so pushes to different pull requests don't
+# replace each other's pending runs.
+concurrency:
+  group: date-published-suggestions-${{ github.event.workflow_run.head_sha || 'daily' }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh or dismiss date-published suggestions
+    if: >-
+      github.repository_owner == 'esphome' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # to check out the script below
+    steps:
+      - name: Checkout scripts
+        uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            .github/scripts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Generate a token
+        id: generate-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.ESPHOME_GITHUB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ESPHOME_GITHUB_APP_PRIVATE_KEY }}
+
+      - name: Refresh or dismiss the suggestion reviews
+        uses: actions/github-script@v9.0.0
+        with:
+          github-token: ${{ steps.generate-token.outputs.token }}
+          script: |
+            const { dismissIfApplied, refreshSuggestions } = require('./.github/scripts/date-published.cjs');
+            if (context.eventName !== 'workflow_run') {
+              await refreshSuggestions({ github, context, core });
+              return;
+            }
+            // The pull request is re-derived from the run's head commit,
+            // never taken from anything the fork's run produced.
+            const { findRunPullRequest } = require('./.github/scripts/workflow-run-pr.cjs');
+            const pr = await findRunPullRequest({ github, context });
+            if (!pr) {
+              core.info("No open pull request matches this run's head commit; nothing to do.");
+              return;
+            }
+            await dismissIfApplied({ github, context, core, pr });
