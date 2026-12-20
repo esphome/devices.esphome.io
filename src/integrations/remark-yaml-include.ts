@@ -40,9 +40,9 @@ const YAML_LANGS = new Set(["yaml", "yml"]);
 // shapes can be rewritten to a CORS-enabled raw endpoint by the client
 // script.
 
-// Used to build a one-click `!include github://…@<branch>` directive that
-// users can paste into their own ESPHome config to pull this device's yaml
-// straight from GitHub. Tracks the editLink baseUrl in astro.config.mjs.
+// Used to build the upstream shorthand (`github://…@<branch>`) inside the
+// copy button's `packages:` snippet. Tracks the editLink baseUrl in
+// astro.config.mjs.
 const REPO_OWNER = "esphome";
 const REPO_NAME = "devices.esphome.io";
 const REPO_BRANCH = "main";
@@ -72,16 +72,22 @@ function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
-// Build an `!include github://owner/repo/path@ref` (or `codeberg://...` /
-// `gitlab://...`) directive from a canonical upstream URL. Returns null for
-// anything parseUpstreamUrl rejects, and for a GitLab namespace with more
-// than one segment (ESPHome's shorthand grammar takes a single-segment
-// `owner`), so the caller can skip rendering the button rather than emit a
-// broken directive.
-function includeDirective(url: string): string | null {
+// Build a paste-ready `packages:` snippet that pulls the yaml straight from
+// the upstream repository:
+//
+//   packages:
+//     device: github://owner/repo/path@ref
+//
+// ESPHome accepts `github://…` (also `codeberg://` / `gitlab://`) as a
+// package value; prefixing it with `!include` makes ESPHome (tested on
+// 2026.11) treat the string as a local filename, which fails. Returns null for anything
+// parseUpstreamUrl rejects, and for a GitLab namespace with more than one
+// segment (ESPHome's shorthand grammar takes a single-segment `owner`), so
+// the caller can skip rendering the button rather than emit a broken snippet.
+function packageSnippet(url: string): string | null {
   const ref: UpstreamRef | null = parseUpstreamUrl(url);
   if (!ref || ref.owner.includes("/")) return null;
-  return `!include ${ref.scheme}://${ref.owner}/${ref.repo}/${ref.filePath}@${ref.ref}`;
+  return `packages:\n  device: ${ref.scheme}://${ref.owner}/${ref.repo}/${ref.filePath}@${ref.ref}`;
 }
 
 const remarkYamlInclude: Plugin<[], Root> = () => {
@@ -147,10 +153,10 @@ const remarkYamlInclude: Plugin<[], Root> = () => {
         // Surround the code block with:
         //   - a header above showing the github source URL (for parity with
         //     the live `url=` blocks),
-        //   - a `<yaml-include-action>` after carrying the !include directive.
+        //   - a `<yaml-include-action>` after carrying the packages snippet.
         const repoRel = path.relative(process.cwd(), resolved).replace(/\\/g, "/");
         const sourceUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/blob/${REPO_BRANCH}/${repoRel}`;
-        const directive = `!include github://${REPO_OWNER}/${REPO_NAME}/${repoRel}@${REPO_BRANCH}`;
+        const snippet = `packages:\n  device: github://${REPO_OWNER}/${REPO_NAME}/${repoRel}@${REPO_BRANCH}`;
         if (parent && typeof index === "number") {
           const header: Html = {
             type: "html",
@@ -165,7 +171,7 @@ const remarkYamlInclude: Plugin<[], Root> = () => {
             header as unknown as Root["children"][number],
           );
           // After the splice the code node has shifted to index + 1.
-          insertActionAfter(parent, index + 1, directive);
+          insertActionAfter(parent, index + 1, snippet);
         }
         return;
       }
@@ -233,8 +239,8 @@ const remarkYamlInclude: Plugin<[], Root> = () => {
           );
           htmlIndex = index + 1; // intro now at `index`, html at `index + 1`
         }
-        const directive = includeDirective(url);
-        if (directive) insertActionAfter(parent, htmlIndex, directive);
+        const snippet = packageSnippet(url);
+        if (snippet) insertActionAfter(parent, htmlIndex, snippet);
 
         // Force Expressive Code's CSS to load on this page so the markup the
         // client script renders (`<div class="expressive-code">…`) gets EC's
@@ -251,12 +257,12 @@ const remarkYamlInclude: Plugin<[], Root> = () => {
 function insertActionAfter(
   parent: { children: unknown[] } | null,
   index: number | null,
-  directive: string
+  snippet: string
 ): void {
   if (!parent || typeof index !== "number") return;
   const action: Html = {
     type: "html",
-    value: `<yaml-include-action data-include="${escapeHtml(directive)}"></yaml-include-action>`,
+    value: `<yaml-include-action data-include="${escapeHtml(snippet)}"></yaml-include-action>`,
   } as Html;
   parent.children.splice(index + 1, 0, action as unknown as Root["children"][number]);
 }
@@ -309,5 +315,5 @@ function visitCodeNodes(
   walk(tree as unknown as { type: string; children?: unknown[] }, null, null);
 }
 
-export { includeDirective };
+export { packageSnippet };
 export default remarkYamlInclude;
