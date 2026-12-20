@@ -106,6 +106,23 @@ test("packageSnippet returns null for a segment with a bad percent-escape", () =
   );
 });
 
+test("packageSnippet returns null for a percent-decoded path with a space", () => {
+  // parseUpstreamUrl decodes %20 to a literal space, which ESPHome's
+  // shorthand grammar rejects in the filename.
+  assert.equal(
+    packageSnippet("https://github.com/o/r/blob/main/a%20b/x.yaml"),
+    null
+  );
+});
+
+test("packageSnippet returns null for an owner outside ESPHome's grammar", () => {
+  // ESPHome's owner class is [a-zA-Z0-9-]+: no underscore, no dot.
+  assert.equal(
+    packageSnippet("https://codeberg.org/o_x/r/src/branch/main/x.yaml"),
+    null
+  );
+});
+
 // ---------------------------------------------------------------------------
 // Plugin end-to-end: run the transformer over a small mdast tree so the
 // allowlist behaviour is exercised through the real call site rather than
@@ -221,6 +238,20 @@ test("plugin renders a nested-namespace GitLab url without a copy action", () =>
 
   const html = renderedHtml(tree);
   assert.match(html, /<remote-yaml-include url="https:\/\/gitlab\.com\/group\/sub\/proj\/-\/blob\/main\/x\.yaml">/);
+  assert.doesNotMatch(html, /<yaml-include-action/);
+  assert.equal(file.messages.length, 0);
+});
+
+test("plugin renders a percent-decoded path url without a copy action", () => {
+  const tree = codeRoot("url=https://github.com/o/r/blob/main/a%20b/x.yaml");
+  const file = new VFile({ path: "src/docs/devices/Foo/index.md" });
+  runTransform(tree, file);
+
+  const html = renderedHtml(tree);
+  assert.match(
+    html,
+    /<remote-yaml-include url="https:\/\/github\.com\/o\/r\/blob\/main\/a%20b\/x\.yaml">/
+  );
   assert.doesNotMatch(html, /<yaml-include-action/);
   assert.equal(file.messages.length, 0);
 });

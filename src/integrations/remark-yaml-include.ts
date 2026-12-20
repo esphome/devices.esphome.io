@@ -72,6 +72,22 @@ function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
+// Mirror of ESPHome's shorthand grammar (esphome/git.py from_shorthand,
+// checked against ESPHome 2026.11):
+//   domain://owner/repo/filename[@ref][?query]
+// ESPHome rejects anything outside these character classes — a space from a
+// percent-decoded path, an owner with an underscore or dot — so the copy
+// button is skipped rather than offering a snippet ESPHome cannot load.
+const SHORTHAND_PATTERN =
+  /^[a-zA-Z0-9-]+:\/\/[a-zA-Z0-9-]+\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._/-]+(?:@[^\s~^:?*\[\]\\]+)?(?:\?[a-zA-Z0-9._/-]+)?$/;
+
+// Wrap an upstream shorthand in a paste-ready `packages:` snippet, or return
+// null when the shorthand does not fit ESPHome's grammar.
+function snippetForShorthand(shorthand: string): string | null {
+  if (!SHORTHAND_PATTERN.test(shorthand)) return null;
+  return `packages:\n  device: ${shorthand}`;
+}
+
 // Build a paste-ready `packages:` snippet that pulls the yaml straight from
 // the upstream repository:
 //
@@ -80,14 +96,17 @@ function escapeHtml(s: string): string {
 //
 // ESPHome accepts `github://…` (also `codeberg://` / `gitlab://`) as a
 // package value; prefixing it with `!include` makes ESPHome (tested on
-// 2026.11) treat the string as a local filename, which fails. Returns null for anything
-// parseUpstreamUrl rejects, and for a GitLab namespace with more than one
-// segment (ESPHome's shorthand grammar takes a single-segment `owner`), so
-// the caller can skip rendering the button rather than emit a broken snippet.
+// 2026.11) treat the string as a local filename, which fails. Returns null
+// for anything parseUpstreamUrl rejects, for a GitLab namespace with more
+// than one segment (ESPHome's shorthand grammar takes a single-segment
+// `owner`), and for a shorthand that does not fit that grammar, so the caller
+// can skip rendering the button rather than emit a broken snippet.
 function packageSnippet(url: string): string | null {
   const ref: UpstreamRef | null = parseUpstreamUrl(url);
   if (!ref || ref.owner.includes("/")) return null;
-  return `packages:\n  device: ${ref.scheme}://${ref.owner}/${ref.repo}/${ref.filePath}@${ref.ref}`;
+  return snippetForShorthand(
+    `${ref.scheme}://${ref.owner}/${ref.repo}/${ref.filePath}@${ref.ref}`
+  );
 }
 
 const remarkYamlInclude: Plugin<[], Root> = () => {
@@ -156,7 +175,9 @@ const remarkYamlInclude: Plugin<[], Root> = () => {
         //   - a `<yaml-include-action>` after carrying the packages snippet.
         const repoRel = path.relative(process.cwd(), resolved).replace(/\\/g, "/");
         const sourceUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/blob/${REPO_BRANCH}/${repoRel}`;
-        const snippet = `packages:\n  device: github://${REPO_OWNER}/${REPO_NAME}/${repoRel}@${REPO_BRANCH}`;
+        const snippet = snippetForShorthand(
+          `github://${REPO_OWNER}/${REPO_NAME}/${repoRel}@${REPO_BRANCH}`
+        );
         if (parent && typeof index === "number") {
           const header: Html = {
             type: "html",
@@ -171,7 +192,7 @@ const remarkYamlInclude: Plugin<[], Root> = () => {
             header as unknown as Root["children"][number],
           );
           // After the splice the code node has shifted to index + 1.
-          insertActionAfter(parent, index + 1, snippet);
+          if (snippet) insertActionAfter(parent, index + 1, snippet);
         }
         return;
       }
