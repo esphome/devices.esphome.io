@@ -78,8 +78,10 @@ function escapeHtml(s: string): string {
 // ESPHome rejects anything outside these character classes — a space from a
 // percent-decoded path, an owner with an underscore or dot — so the copy
 // button is skipped rather than offering a snippet ESPHome cannot load.
+// The ref class excludes only the opening bracket, like ESPHome's
+// GIT_REF_PATTERN and git's own ref rules; a closing bracket is allowed.
 const SHORTHAND_PATTERN =
-  /^[a-zA-Z0-9-]+:\/\/[a-zA-Z0-9-]+\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._/-]+(?:@[^\s~^:?*\[\]\\]+)?(?:\?[a-zA-Z0-9._/-]+)?$/;
+  /^[a-zA-Z0-9-]+:\/\/[a-zA-Z0-9-]+\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._/-]+(?:@[^\s~^:?*\[\\]+)?(?:\?[a-zA-Z0-9._/-]+)?$/;
 
 // Wrap an upstream shorthand in a paste-ready `packages:` snippet, or return
 // null when the shorthand does not fit ESPHome's grammar.

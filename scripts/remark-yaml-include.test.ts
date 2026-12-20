@@ -123,6 +123,15 @@ test("packageSnippet returns null for an owner outside ESPHome's grammar", () =>
   );
 });
 
+test("packageSnippet allows a closing bracket in the ref", () => {
+  // ESPHome's GIT_REF_PATTERN excludes only the opening bracket, and git
+  // refs may contain ']'. parseUpstreamUrl decodes %5D to ']'.
+  assert.equal(
+    packageSnippet("https://github.com/o/r/blob/release%5D/x.yaml"),
+    "packages:\n  device: github://o/r/x.yaml@release]"
+  );
+});
+
 // ---------------------------------------------------------------------------
 // Plugin end-to-end: run the transformer over a small mdast tree so the
 // allowlist behaviour is exercised through the real call site rather than
