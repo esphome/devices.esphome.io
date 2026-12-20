@@ -5,17 +5,18 @@ type: plug
 standard: us
 ---
 
-[Virage Laboratories](https://www.viragelabs.com)
+[Shenzhen Hidin Tech Co.](https://www.hidintech.com) [Virage Laboratories](https://www.viragelabs.com)
 
-[KS-604S Outlet](https://www.viragelabs.com/product/virageplug/)![image](virage_labs_KS-604S.jpg)
+[KS-604S Outlet](https://www.hidintech.com/product/us-smart-wall-socket-with-usb.html)![image](virage_labs_KS-604S.jpg)
 
 ## General Notes
 
 This 120V wall outlet comes with a customized Tasmota pre-installed, and has two independently switchable 120V outlets
 and a switchable USB outlet.
 
-It is optimized for Home Assistant, Domoticz and OpenHab but you can easily flash an ESPHome binary using the Firmware
-Upgrade function in the built-in web interface.
+The firmware provided by Virage Laboratories is optimized for Home Assistant,
+Domoticz and OpenHab but you can easily flash an ESPHome binary using the
+Firmware Upgrade function in the built-in web interface.
 
 ## GPIO Pinout (Per top to bottom when installed)
 
