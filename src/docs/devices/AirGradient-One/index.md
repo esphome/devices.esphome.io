@@ -43,6 +43,13 @@ The configuration of release 2.1.2:
 ```yaml url=https://github.com/luukvisser/airgradient_esphome/blob/3720ef2e9d6252ce0c30508ad2f2a558dabec1cb/airgradient-one.yaml
 ```
 
+This configuration cannot be copied into a new ESPHome project on its own: it
+includes 22 files from the repository's `packages/` directory, and the page's
+"Copy `!include`" button produces a directive ESPHome cannot load. To use it,
+either install with the [installer](https://luukvisser.github.io/airgradient_esphome/)
+(no YAML needed), or clone [the repository](https://github.com/luukvisser/airgradient_esphome)
+and run `esphome compile airgradient-one.yaml` from its root.
+
 Pictures rendered by the firmware's own drawing code, not photos:
 
 ![Display page AirGradient Default (Clock), rendered by the firmware](display-default-clock.png "Display page AirGradient Default (Clock), rendered by the firmware")
