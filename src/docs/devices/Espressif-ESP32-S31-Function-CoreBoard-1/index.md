@@ -61,7 +61,7 @@ Pin 1 is the pin nearest to the speaker connector (SPK).
 | Function              | GPIO   | Pin | Pin | GPIO   | Function              |
 | --------------------: | -----: | --: | :-- | :----- | :-------------------- |
 | Ground                |        | 1   | 2   |        | Ground                |
-| UART0 TX              | GPIO58 | 3   | 4   | GPIO59 | UART0 RX              | 
+| UART0 TX              | GPIO58 | 3   | 4   | GPIO59 | UART0 RX              |
 | BOOT                  | GPIO61 | 5   | 6   | GPIO60 | RGB LED               |
 |                       | GPIO2  | 7   | 8   |        | Ground                |
 | 32.768kHz crystal[^1] | GPIO0  | 9   | 10  | GPIO3  |                       |
