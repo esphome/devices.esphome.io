@@ -86,7 +86,7 @@ so these GPIOs are free to use.
 See the [schematics](https://dl.espressif.com/schematics/esp32-s31-function-coreboard-1-schematics.pdf)
 for details if you would like to install the crystal yourself.
 
-### Audio Codec
+### Audio Codec GPIOs
 
 The I²C bus on GPIO50 &amp; GPIO51 is dedicated for the audio codec.
 It is not exposed on the GPIO header.
@@ -102,7 +102,7 @@ It is not exposed on the GPIO header.
 | GPIO56 | I²S DOUT (Speaker)   |
 | GPIO57 | PA CTRL              |
 
-### Ethernet
+### Ethernet GPIOs
 
 | Pin          | Function         |
 | ------------ | ---------------- |
@@ -114,21 +114,21 @@ It is not exposed on the GPIO header.
 
 ## Configuration Examples
 
-### Basic
+### Basic Configuration
 
 A configuration which sets up the Flash and PSRAM, and includes the simple onboard peripherals.
 
 ```yaml file=config.yaml
 ```
 
-### Audio
+### Audio Configuration
 
 Set up the ES8311 codec with speaker and microphone.
 
 ```yaml file=audio.yaml
 ```
 
-### Ethernet
+### Ethernet Configuration
 
 ```yaml file=ethernet.yaml
 ```
