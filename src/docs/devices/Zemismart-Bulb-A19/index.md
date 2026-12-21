@@ -19,7 +19,6 @@ works with Tuya-convert to flash to ESPHome.
 ## Basic Configuration
 
 ```yaml
-#https://www.zemismart.com/zemismart-e27-6w-wifi-rgbw-led-bulb-light-compatible-with-echo-alexa-google-home-remote-control-by-ios-amp-android-app-with-feedback-white-color-p0040-p0040.html
 substitutions:
   dev_name: zemismart_bulb_a19_001
 
