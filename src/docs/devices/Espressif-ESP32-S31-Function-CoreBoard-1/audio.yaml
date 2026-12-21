@@ -27,7 +27,6 @@ microphone:
     channel: left
     sample_rate: 16000
     bits_per_sample: 16bit
-    use_apll: true
 
 output:
   - platform: gpio
@@ -44,7 +43,6 @@ speaker:
     channel: mono
     sample_rate: 16000
     bits_per_sample: 16bit
-    use_apll: true
 
 switch:
   # Instead of a switch, you could also control speaker_pa_ctrl via
