@@ -261,10 +261,11 @@ The build pipeline replaces the empty fence with the file's contents at render t
 shows a normal yaml code block. Linking from a `.yaml` URL elsewhere (e.g. a download link) also continues to work
 because `.yaml` files are mirrored into the published site.
 
-Each rendered yaml block also carries a **Copy package** button that copies a paste-ready `packages:` snippet —
-`packages:` with a `device:` entry holding the file's `github://…@ref` shorthand — so readers can pull the same
-yaml into their own ESPHome config. For `url=` blocks the snippet points at the upstream repository; the button
-is skipped when the shorthand would not fit ESPHome's grammar (see below).
+yaml blocks rendered from `file=` and `url=` fences also carry a **Copy package** button that copies a
+paste-ready `packages:` snippet — `packages:` with a `device:` entry holding the file's shorthand
+(`github://…@ref`, or `codeberg://` / `gitlab://` for those hosts) — so readers can pull the same yaml into
+their own ESPHome config. Blocks marked `inline` get no button, and the button is skipped when the shorthand
+would not fit ESPHome's grammar (see below).
 
 The following rules are enforced by `npm run validate-devices`:
 
