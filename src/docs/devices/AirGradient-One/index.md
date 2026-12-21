@@ -38,9 +38,7 @@ and dual-PM Open Air boards.
 
 ## Configuration
 
-The configuration of release 2.1.2:
-
-```yaml url=https://github.com/luukvisser/airgradient_esphome/blob/3720ef2e9d6252ce0c30508ad2f2a558dabec1cb/airgradient-one.yaml
+```yaml url=https://github.com/luukvisser/airgradient_esphome/blob/main/airgradient-one.yaml
 ```
 
 This configuration cannot be copied into a new ESPHome project on its own: it
