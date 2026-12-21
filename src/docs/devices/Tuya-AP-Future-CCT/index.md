@@ -14,7 +14,7 @@ Available on [aliexpress](https://www.aliexpress.com/item/4000080534824.html) fr
 
 Other versions of this controller are available that do RGB, RGBW, RGBCW.
 
-Flashed using the [Digiblur Clamp method](https://www.digiblur.com/2020/07/free-your-smart-devices-from-cloud.html)
+Flashed using the Digiblur Clamp method
 
 ![alt text](./Tuya-AP-Future-CCT.png "Tuya AP Future CCT LED Controller")
 
