@@ -8,11 +8,14 @@ board: esp8266
 
 ## Warning
 
-The latest LSC Smart Connect Switch devices use the Tuya WB2S module, which is not compatible with ESPHome!
+The latest LSC Smart Connect Switch devices use the Tuya WB2S module, see [[LSC smart plug 2578685]](https://devices.esphome.io/devices/lsc-plug-2578685/)
 
 ## Notice
 
 - This plug is flashable using the latest tuya-convert with a compiled ESPHome binary
+- The TYWE2S Tuya board can be flashed through UART.
+   - Disassembly and UART wiring can be found on [https://www.studiopieters.nl/esp8285-power-plug/](https://www.studiopieters.nl/esp8285-power-plug/)
+   - IO0 should be connected to ground, during flashing [ref.](https://github.com/AchimPieters/ESP8285-Power-Plug/blob/master/images/FTDI.png)
 
 ## Product Images
 
@@ -88,6 +91,4 @@ switch:
       - light.turn_off: led
 ```
 
-[https://thibmaek.com/posts/flashing-esphome-to-lsc-smart-connect-action-switches-power-plugs](https://thibmaek.com/posts/flashing-esphome-to-lsc-smart-connect-action-switches-power-plugs)
-
-[Tasmota template LSC power plug](https://templates.blakadder.com/lsc_smart_connect_power_plug.html)
+[Flashing ESPHome to LSC Smart Connect (Action) switches / power plugs](https://thibmaek.com/posts/flashing-esphome-to-lsc-smart-connect-action-switches-power-plugs)
