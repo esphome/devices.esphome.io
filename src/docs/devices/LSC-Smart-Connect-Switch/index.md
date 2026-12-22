@@ -22,6 +22,10 @@ The latest LSC Smart Connect Switch devices use the Tuya WB2S module, see [[LSC 
 ![plug with box](https://www.action.com/globalassets/cmsarticleimages/79/77/2578677_8712879142799-111.png?preset=mediaSliderImageLargeHD)
 ![plug](https://www.action.com/globalassets/cmsarticleimages/79/78/2578677_8712879142799-110_02.png?preset=mediaSliderImageLargeHD)
 
+### 970762
+![Art. No on box](box.jpg)
+![Art. No on plug](970762.jpg)
+
 ## GPIO Pinout
 
 | Pin    | Function                            |
