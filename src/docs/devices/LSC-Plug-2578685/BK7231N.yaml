@@ -1,0 +1,61 @@
+esphome:
+  name: lsc-plug-1
+
+bk72xx:
+  board: generic-bk7231n-qfn32-tuya
+
+logger:
+
+web_server:
+
+captive_portal:
+
+api:
+  encryption:
+    key: !secret encryption_key
+
+ota:
+  password: !secret ota_password_new
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "lsc_plug_1 Hotspot"
+    password: "12345678"
+
+text_sensor:
+  - platform: libretiny
+    version:
+      name: LibreTiny Version
+
+status_led:
+  pin: P26
+
+binary_sensor:
+  - platform: status
+    name: lsc-plug-1_status
+  - platform: gpio
+    pin:
+      number: P7
+      mode: INPUT_PULLUP
+      inverted: true
+    name: lsc-plug-1_button
+    internal: true
+    on_press:
+      - switch.toggle: relay
+
+output:
+  - platform: gpio
+    id: relay_led
+    pin: P8
+
+switch:
+  - platform: gpio
+    id: relay
+    name: lsc-plug-1_relay
+    pin: P6
+    on_turn_on:
+      - output.turn_on: relay_led
+    on_turn_off:
+      - output.turn_off: relay_led
