@@ -42,10 +42,6 @@ sensor:
               ).c_str();
 
 text_sensor:
-  - platform: template
-    name: Uptime Human Readable
-    id: uptime_human
-    icon: mdi:clock-start
   - platform: wifi_info
     ip_address:
       name: IP Address
