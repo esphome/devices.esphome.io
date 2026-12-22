@@ -11,7 +11,7 @@ board: esp8266
 This switch comes in three variants with 1 to 3 gangs (TB21, TB22, TB23).
 They all use the same config, you just drop the extra relays/inputs
 
-Manufacturer: Zemismart
+Manufacturer: [Zemismart](https://www.zemismart.com/)
 
 ## How to flash
 
