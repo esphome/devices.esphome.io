@@ -47,7 +47,7 @@ Pinout for Version with BK7231N (Relay and LED Swapped)
 
 Version for BK7231T:
 
-```yml file=BK7231T.yaml
+```yml file=config.yaml
 ```
 
 Version for BK7231N:
