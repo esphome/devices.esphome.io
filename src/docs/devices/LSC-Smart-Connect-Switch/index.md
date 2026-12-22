@@ -14,8 +14,8 @@ The latest LSC Smart Connect Switch devices use the Tuya WB2S module, see [[LSC 
 
 - This plug is flashable using the latest tuya-convert with a compiled ESPHome binary
 - The TYWE2S Tuya board can be flashed through UART.
-    - Disassembly and UART wiring can be found on [https://www.studiopieters.nl/esp8285-power-plug/](https://www.studiopieters.nl/esp8285-power-plug/)
-    - IO0 should be connected to ground, during flashing [ref.](https://github.com/AchimPieters/ESP8285-Power-Plug/blob/master/images/FTDI.png)
+  - Disassembly and UART wiring can be found on [https://www.studiopieters.nl/esp8285-power-plug/](https://www.studiopieters.nl/esp8285-power-plug/)
+  - IO0 should be connected to ground, during flashing [ref.](https://github.com/AchimPieters/ESP8285-Power-Plug/blob/master/images/FTDI.png)
 
 ## Product Images
 
