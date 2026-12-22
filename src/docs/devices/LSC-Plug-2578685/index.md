@@ -243,5 +243,8 @@ switch:
 ## Additional references
 
 [OpenBK7231T/OpenBeken](https://github.com/openshwprojects/OpenBK7231T_App)
+
 [https://templates.blakadder.com/lsc_smart_connect_2578685.html](https://templates.blakadder.com/lsc_smart_connect_2578685.html)
-[Tutorial: How to flash LSC power plug with ESPhome](https://keetsupport.nl/2024/03/20/how-to-flash-lsc-power-plug-with-esphome/) BK7231N 
+
+[Tutorial: How to flash LSC power plug with ESPhome](https://keetsupport.nl/2024/03/20/how-to-flash-lsc-power-plug-with-esphome/) 
+BK7231N
