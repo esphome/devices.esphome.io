@@ -61,5 +61,5 @@ Version for BK7231N:
 
 [https://templates.blakadder.com/lsc_smart_connect_2578685.html](https://templates.blakadder.com/lsc_smart_connect_2578685.html)
 
-[Tutorial: How to flash LSC power plug with ESPhome](https://keetsupport.nl/2024/03/20/how-to-flash-lsc-power-plug-with-esphome/) 
+[Tutorial: How to flash LSC power plug with ESPhome](https://keetsupport.nl/2024/03/20/how-to-flash-lsc-power-plug-with-esphome/)
 BK7231N
