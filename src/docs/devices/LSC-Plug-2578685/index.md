@@ -6,9 +6,7 @@ standard: eu
 board: bk72xx
 ---
 
-## Warning
-
-The latest LSC smart plug 2578685 devices use the Tuya BK7231N module, which is not compatible with ESPHome!
+For the esp8266 version, see [LSC Smart Connect Switch](https://devices.esphome.io/devices/lsc-smart-connect-switch/)
 
 ## Notice
 
@@ -18,6 +16,7 @@ The latest LSC smart plug 2578685 devices use the Tuya BK7231N module, which is 
   right version. I recommend to use the the configuration gererated by ltchiptool and esphome-kickstart as shown in the
   video instead of this configuration, because it might change.
 - The second configuration is the version that worked for me (Version 1.1.8 in the App and with BK7231N)
+- Replacement of the chip board with an ESP based chip is possible
 
 ## Product Images
 
@@ -240,3 +239,9 @@ switch:
     on_turn_off:
       - output.turn_off: relay_led
 ```
+
+## Additional references
+
+[OpenBK7231T/OpenBeken](https://github.com/openshwprojects/OpenBK7231T_App)
+[https://templates.blakadder.com/lsc_smart_connect_2578685.html](https://templates.blakadder.com/lsc_smart_connect_2578685.html)
+[Tutorial: How to flash LSC power plug with ESPhome](https://keetsupport.nl/2024/03/20/how-to-flash-lsc-power-plug-with-esphome/) BK7231N 
