@@ -37,7 +37,7 @@ The latest LSC Smart Connect Switch devices use the Tuya WB2S module, see [[LSC 
 
 ## Basic configuration
 
-```yml file=config.yml
+```yml file=config.yaml
 ```
 
 [Flashing ESPHome to LSC Smart Connect (Action) switches / power plugs](https://thibmaek.com/posts/flashing-esphome-to-lsc-smart-connect-action-switches-power-plugs)
