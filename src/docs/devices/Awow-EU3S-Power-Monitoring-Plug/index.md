@@ -32,3 +32,8 @@ Manufacturer: Awow
 
 ```yaml file=config.yaml
 ```
+
+## Full Configuration
+
+```yaml file=full.yaml
+```
