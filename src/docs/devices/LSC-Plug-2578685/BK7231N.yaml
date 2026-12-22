@@ -4,26 +4,6 @@ esphome:
 bk72xx:
   board: generic-bk7231n-qfn32-tuya
 
-logger:
-
-web_server:
-
-captive_portal:
-
-api:
-  encryption:
-    key: !secret encryption_key
-
-ota:
-  password: !secret ota_password_new
-
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-  ap:
-    ssid: "lsc_plug_1 Hotspot"
-    password: "12345678"
-
 text_sensor:
   - platform: libretiny
     version:
