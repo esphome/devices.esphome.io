@@ -33,8 +33,9 @@ for the ONE (and the Open Air, in the same repository). It adds:
 
 See the [README](https://github.com/luukvisser/airgradient_esphome#readme) and the
 [comparison with the other firmwares](https://github.com/luukvisser/airgradient_esphome/blob/main/docs/comparison.md).
-MallocArray's firmware remains an alternative, and the one that supports the DIY, Pro
-and dual-PM Open Air boards.
+MallocArray's firmware remains an alternative, and the one that supports the DIY and Pro
+boards. This fork's configuration for the dual-PM Open Air (O-1PPT) is new and has not run
+on a real monitor yet.
 
 ## Configuration
 
