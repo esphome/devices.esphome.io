@@ -63,3 +63,5 @@ Version for BK7231N:
 
 [Tutorial: How to flash LSC power plug with ESPhome](https://keetsupport.nl/2024/03/20/how-to-flash-lsc-power-plug-with-esphome/)
 BK7231N
+
+[LSC Smart Connect / Battletron / Eurodomest: ready-made firmware](https://github.com/seb5594/Action_Battleton_Eurodomest_LSC-Smart-Custom-Firmware-Collection)
