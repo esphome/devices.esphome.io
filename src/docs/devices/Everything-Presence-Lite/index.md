@@ -50,7 +50,7 @@ The Everything Presence Zone Configurator makes it easy to setup zones and exclu
 ## Support
 
 - [Shop](https://shop.everythingsmart.io/products/everything-presence-lite)
-- [Official Documentation](https://docs.everythingsmart.io/s/products/doc/everything-presence-lite-epl-ZVnBzYzuX2)
+- [Official Documentation](https://docs.everythingsmart.io/docs/products/everything-presence-lite-epl)
 - [GitHub](https://github.com/EverythingSmartHome/everything-presence-lite)
 - [YouTube](https://www.youtube.com/@EverythingSmartHome)
 - [Discord](https://discord.everythingsmarthome.co.uk/)
