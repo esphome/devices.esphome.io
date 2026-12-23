@@ -58,6 +58,12 @@ check the meter specification before changing the configuration. The manufacture
 commented settings for older meters. Forwarding to the P1 output is handled in software; preserve the telegram
 forwarding automation when customising the firmware.
 
+## Firmware updates
+
+The ESPHome edition checks for P1EP firmware updates every six hours over Ethernet. You choose when to
+install an update. Installing the manufacturer's firmware replaces any custom build. If you have adopted
+and customised the device, build and install your own configuration from ESPHome Device Builder instead.
+
 ## Installation and power
 
 Connect the P1 input to the meter and connect the Ethernet port to the local network.
