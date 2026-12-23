@@ -13,7 +13,7 @@ esp32:
 
 psram:
   mode: octal
-  speed: 200MHz
+  speed: 250MHz
   ignore_not_found: false
 
 logger:
