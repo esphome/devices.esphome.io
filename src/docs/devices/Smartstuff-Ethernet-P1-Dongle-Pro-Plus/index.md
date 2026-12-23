@@ -17,7 +17,8 @@ USB-C provides an external power option and a
 connection for flashing firmware.
 
 The product is available with ESPHome or DSMR-API firmware. This page describes the ESPHome configuration
-for the Pro+ model shipped with ESPHome preinstalled. Do not assume that earlier Ethernet dongle revisions use the same GPIO mapping.
+for the Pro+ model shipped with ESPHome preinstalled.
+Do not assume that earlier Ethernet dongle revisions use the same GPIO mapping.
 
 ## Hardware connections
 
