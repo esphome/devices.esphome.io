@@ -15,8 +15,8 @@ board: esp32
 | GPIO14 | Onboard LED           |
 | GPIO22 | Onboard Button        |
 | GPIO25 | PWM 1 (R)             |
-| GPIO26 | PWM 3 (B)             |
-| GPIO27 | PWM 2 (G)             |
+| GPIO26 | PWM 2 (G)             |
+| GPIO27 | PWM 3 (B)             |
 | GPIO4  | PWM 4 (W)             |
 | GPIO36 | Input 1               |
 | GPIO37 | Input 2               |
@@ -232,10 +232,10 @@ output:
     pin: GPIO25
   - platform: ledc
     id: out_g
-    pin: GPIO27
+    pin: GPIO26
   - platform: ledc
     id: out_b
-    pin: GPIO26
+    pin: GPIO27
   - platform: ledc
     id: out_w
     pin: GPIO4
