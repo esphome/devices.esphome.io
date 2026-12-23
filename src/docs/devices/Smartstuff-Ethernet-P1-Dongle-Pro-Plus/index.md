@@ -4,6 +4,7 @@ date-published: 2026-12-04
 type: sensor
 standard: eu
 board: esp32
+made-for-esphome: true
 project-url: https://smart-stuff.nl/products/p1ep/
 ---
 
@@ -16,7 +17,7 @@ USB-C provides an external power option and a
 connection for flashing firmware.
 
 The product is available with ESPHome or DSMR-API firmware. This page describes the ESPHome configuration
-for the Pro+ model. Do not assume that earlier Ethernet dongle revisions use the same GPIO mapping.
+for the Pro+ model shipped with ESPHome preinstalled. Do not assume that earlier Ethernet dongle revisions use the same GPIO mapping.
 
 ## Hardware connections
 
@@ -43,7 +44,7 @@ firmware-controlled DTR behaviour is implied by this configuration.
 ## Configuration
 
 The manufacturer's configuration includes Ethernet, DSMR measurements, Home Assistant API access, ESPHome OTA,
-P1 telegram forwarding and status indication. It uses `esp32-c3-devkitm-1` as the build target with the Arduino
+P1 telegram forwarding and status indication. It uses `esp32-c3-devkitm-1` as the build target with the ESP-IDF
 framework; this target name does not mean the product is a development board.
 
 The configuration below is loaded directly from the manufacturer's repository.
