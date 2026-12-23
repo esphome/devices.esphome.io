@@ -1,0 +1,10 @@
+esphome:
+  name: mi-heater
+  friendly_name: Mi Heater
+
+# Board, pins, touch keys, panel lights, thermostat and heating protection
+packages:
+  heater: github://taqee/esphome-mi-heater-mc2a/mi-heater-mc2a.yaml@main
+
+wifi:
+  ap:
