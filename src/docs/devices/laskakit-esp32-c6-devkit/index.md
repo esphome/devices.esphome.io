@@ -32,7 +32,7 @@ Battery power and charging circuit, JST connector for battery
 
 ## Basic Configuration
 
-``` yaml file=config.yaml
+```yaml file=config.yaml
 ```
 
 Example of connecting a sensor to the qwiic connector:
