@@ -7,6 +7,8 @@ board: esp32
 difficulty: 3
 ---
 
+![Sonoff THR320D](THR320D.jpg "Sonoff THR320D")
+
 ## Bootloop Workaround
 
 Some people experience a boot loop when trying to flash esphome directly.
