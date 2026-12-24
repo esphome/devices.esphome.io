@@ -60,6 +60,9 @@ With the board turned as in the photo, the holes are:
 
 4. Disconnect `GPIO0` from `GND` and restart the board. Later updates work over Wi-Fi once `ota:` is in your config.
 
+There is also an earlier
+[Reddit thread about flashing this socket](https://www.reddit.com/r/homeassistant/comments/vqh5qf/flashing_esp_chip_without_pins/).
+
 ## Configuration
 
 ```yaml file=config.yaml
