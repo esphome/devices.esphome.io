@@ -12,6 +12,8 @@ ports can be switched separately.
 
 This page covers the Wi-Fi version with an ESP8266. Zigbee sockets that look the same are a different device.
 
+![Front layout](front.png "Drawing of the front, not a photo")
+
 ## Safety
 
 The socket carries mains voltage. Turn the power off at the breaker before removing it from the wall, and never connect
@@ -40,9 +42,6 @@ With the board turned as in the photo, the holes are:
 | ---- | ------ | ----- |
 | RST  | GPIO0  | 3.3V  |
 | TX   | RX     | GND   |
-
-`GPIO0` has not been traced on the board. Before flashing, check with a multimeter that its hole connects to pin 15 of the
-ESP8266EX.
 
 1. Take the board out of the socket and connect `3.3V`, `GND`, `TX` and `RX` to a 3.3 V USB-UART adapter, with TX and RX
    crossed over.
