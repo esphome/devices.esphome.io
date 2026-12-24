@@ -28,6 +28,33 @@ a USB-UART adapter while it is connected to mains.
 | GPIO14 | USB power                 |
 | GPIO16 | Left button (active low)  |
 
+## Flashing
+
+The board has an ESP8266EX with 1 MB of flash and an unpopulated 6-hole header, `J3`.
+
+![Board](board.jpg "ESP8266EX, flash chip and the J3 programming header")
+
+With the board turned as in the photo, the holes are:
+
+| Left | Middle | Right |
+| ---- | ------ | ----- |
+| RST  | GPIO0  | 3.3V  |
+| TX   | RX     | GND   |
+
+`GPIO0` has not been traced on the board. Before flashing, check with a multimeter that its hole connects to pin 15 of the
+ESP8266EX.
+
+1. Take the board out of the socket and connect `3.3V`, `GND`, `TX` and `RX` to a 3.3 V USB-UART adapter, with TX and RX
+   crossed over.
+2. Connect `GPIO0` to `GND`, then power the board.
+3. Write the firmware built by ESPHome:
+
+   ```bash
+   esptool --chip esp8266 write_flash 0x0 firmware.bin
+   ```
+
+4. Disconnect `GPIO0` from `GND` and restart the board. Later updates work over Wi-Fi once `ota:` is in your config.
+
 ## Configuration
 
 ```yaml file=config.yaml
