@@ -5,12 +5,18 @@ type: plug
 standard: uk
 board: esp8266
 project-url: https://github.com/taqee/esphome-haifa-tbu-02
+alias:
+  - title: Milfra TBU02
+    slug: Milfra-TBU02
 ---
 
 A UK double wall socket with two USB ports and two buttons, sold under the haifa brand. Both outlets and the USB
 ports can be switched separately.
 
 This page covers the Wi-Fi version with an ESP8266. Zigbee sockets that look the same are a different device.
+
+The [Milfra TBU02](https://templates.blakadder.com/milfra_TBU02.html) looks the same and uses the same pins. That page
+warns that newer units have a different Wi-Fi module, so check for an ESP8266EX on the board before flashing.
 
 ![Front layout](front.png "Drawing of the front, not a photo")
 
