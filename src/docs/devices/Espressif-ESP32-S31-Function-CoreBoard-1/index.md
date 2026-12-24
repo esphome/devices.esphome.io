@@ -33,7 +33,7 @@ to build HMI devices.
 
 - 320MHz RISC-V dual-core HP processor
 - 40MHz RISC-V LP processor
-- 16MB 200MHz Octal SPI PSRAM
+- 16MB 250MT/s DDR Octal SPI PSRAM
 - 16MB 80MHz Quad SPI Flash
 - WiFi 6 (2.4GHz)
 - Bluetooth 5.4 LE and Classic
