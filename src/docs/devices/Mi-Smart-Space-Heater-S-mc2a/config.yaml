@@ -2,9 +2,10 @@ esphome:
   name: mi-heater
   friendly_name: Mi Heater
 
-# Board, pins, touch keys, panel lights, thermostat and heating protection
+# Board, pins, touch keys, panel lights, thermostat and heating protection.
+# Pinned to the revision tested on a real heater, which also pins the component it loads.
 packages:
-  heater: github://taqee/esphome-mi-heater-mc2a/mi-heater-mc2a.yaml@main
+  heater: github://taqee/esphome-mi-heater-mc2a/mi-heater-mc2a.yaml@aeefbdab59daa26a91f3d89e3fc0adfe1fe86a08
 
 wifi:
   ap:

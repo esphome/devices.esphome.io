@@ -23,7 +23,7 @@ This heater switches 2200 W of mains power.
 - Flash and test the control board with the heater **unplugged from mains**, powered from an isolated 12 V supply.
   Never connect a USB-UART adapter while mains is connected.
 - Do not remove or bypass the thermal cut-outs. Software does not replace them.
-- Close the heater before plugging it in, and stay next to it for the first runs.
+- Close the heater before plugging it in, and never leave it heating unattended.
 
 ## GPIO Pinout
 
@@ -88,7 +88,8 @@ and buzzer. The heater always starts switched off. Heating stops when:
 
 - the temperature sensor fails
 - the room reaches 40 °C
-- the feedback signal from the power board is missing for 30 seconds
+- no valid 50/60 Hz signal is detected at GPIO15 for 30 seconds while the heater is on; mains-frequency noise can mask a
+  lost power-board signal
 - an update over Wi-Fi starts
 
 On a 12 V bench supply the feedback signal is missing, so the relay outputs stay off and a fault about 30 seconds after
