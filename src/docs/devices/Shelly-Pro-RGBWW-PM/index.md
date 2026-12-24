@@ -16,29 +16,51 @@ board: esp32
 
 ## GPIO Pinout
 
-The SW inputs are connected via AiP4052 multiplexers (compatible with other 4052 chips).
-The multiplexer select lines S0 and S1 are connected to GPIO0 and GPIO2 respectively.
-There are two multiplexers present on the board, it's possible the other one might be used
-for the ADC to scan current sensors.
+| Pin    | Function                         |
+|--------|----------------------------------|
+| GPIO0  | Mux Select S0                    |
+| GPIO2  | Mux Select S1                    |
+| GPIO4  | LED shift register latch         |
+| GPIO5  | Ethernet PHY reset               |
+| GPIO12 | PWM2                             |
+| GPIO13 | PWM1                             |
+| GPIO14 | PWM3                             |
+| GPIO15 | PWM5                             |
+| GPIO16 | PWM4                             |
+| GPIO17 | Ethernet clock output            |
+| GPIO18 | Ethernet MDIO                    |
+| GPIO23 | Ethernet MDC                     |
+| GPIO32 | LED shift register clock         |
+| GPIO33 | LED shift register data          |
+| GPIO35 | Reset Button                     |
+| GPIO36 | Multiplexed input (see below)    |
+| GPIO37 | Multiplexed input (see below)    |
+| GPIO38 | Multiplexed input (see below)    |
+| GPIO39 | Multiplexed input (see below)    |
 
-| Pin    | Condition        | Function        |
-|--------|------------------|-----------------|
-| GPIO0  | -                | Mux Select S0   |
-| GPIO2  | -                | Mux Select S1   |
-| GPIO12 | -                | PWM2            |
-| GPIO13 | -                | PWM1            |
-| GPIO14 | -                | PWM3            |
-| GPIO16 | -                | PWM4            |
-| GPIO17 | -                | PWM5            |
-| ?      | ?                | NTC Temp Sensor |
-| ?      | ?                | Voltage Monitor |
-| ?      | ?                | Wi-Fi LED       |
-| GPIO35 | -                | Reset Button    |
-| GPIO36 | GPIO0=1, GPIO2=0 | SW4             |
-| GPIO36 | GPIO0=0, GPIO2=1 | SW1             |
-| GPIO37 | GPIO0=0, GPIO2=1 | SW2             |
-| GPIO38 | GPIO0=0, GPIO2=1 | SW3             |
-| GPIO39 | GPIO0=0, GPIO2=1 | SW5             |
+### Multiplexed inputs
+
+The SW inputs, the current sensors, the NTC temperature sensors and the supply voltage monitor share GPIO36 to GPIO39
+through two AiP4052 multiplexers (compatible with other 4052 chips). The multiplexer select lines S0 and S1 are connected
+to GPIO0 and GPIO2 respectively.
+
+| Pin    | S0=0, S1=0        | S0=0, S1=1 | S0=1, S1=0 | S0=1, S1=1        |
+|--------|-------------------|------------|------------|-------------------|
+| GPIO36 | Channel 3 current | SW1        | SW4        | Channel 4 current |
+| GPIO37 | Channel 2 current | SW2        | unknown    | NTC temperature 1 |
+| GPIO38 | Channel 1 current | SW3        | unknown    | NTC temperature 2 |
+| GPIO39 | Channel 5 current | SW5        | reads 0    | Supply voltage    |
+
+Raw ADC values at 12 dB attenuation, measured on one unit:
+
+- Supply voltage: 1209 = 12 V, 1447 = 14 V, 1922 = 18 V, 2619 = 24 V.
+- Current: about 510 counts per ampere. The zero offset differs per channel (322 on channel 4, 271 on channel 5).
+- Temperature: a 10k NTC (B 3435) with a 10k divider gives plausible values, but this is an assumption.
+
+### Front panel LEDs
+
+The LEDs are driven by a 74HC595 shift register (data GPIO33, clock GPIO32, latch GPIO4). Bit 0 is the Out LED
+(active high). Bits 2, 3 and 4 are the blue, green and red Wi-Fi LEDs (active low).
 
 ## Pro addon interface
 
@@ -46,9 +68,16 @@ Use it for flashing. Connect GPIO0 to GND during reset. Do not connect +12V pin 
 
 ![Addon interface pinout](Pro-addon-interface.png "Shelly Pro RGBWW PM addon interface")
 
+The Shelly Pro Modbus Add-on works as a UART0 to RS485 converter (TX GPIO1, RX GPIO3), so the logger must not use
+UART0 (`baud_rate: 0`). The add-on transmits while GPIO0 is low: use GPIO0 as an inverted `flow_control_pin` of the
+`uart` component. GPIO0 is also S0, so only the S0=1 columns of the multiplexed inputs can be read while the bus is
+idle. The configuration below drives GPIO0 as `mux_a` and toggles it to read the SW inputs, so remove that output
+and the SW input scan when using the add-on.
+
 ## Ethernet Interface
 
-The Shelly Pro RGBWW PM has an 8720 ethernet module.
+The Shelly Pro RGBWW PM has an 8720 ethernet module (LAN8720, PHY address 0): MDC on GPIO23, MDIO on GPIO18, clock
+output on GPIO17 and PHY reset on GPIO5.
 
 ## Configuration monochromatic channel
 
@@ -63,151 +92,12 @@ app1,     app,  ota_1,   0x340000,0x330000,
 spiffs,   data, spiffs,  0x670000,0x190000,
 ```
 
-```yaml
+The PWM outputs run at 16 kHz: at the default 1 kHz the device is audibly noisy.
 
-esphome:
-  name: shelly-pro-rgbww-pm
-  platformio_options:
-    board_build.flash_mode: dio
+```yaml file=config.yaml
+```
 
-esp32:
-  board: esp32dev
-  variant: esp32
-  flash_size: 8MB
-  framework:
-    type: esp-idf
-  partitions: partitions_8mb_ota.csv
+The SW inputs are read through the multiplexer and published as template binary sensors:
 
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-
-captive_portal:
-logger:
-api:
-ota:
-  platform: esphome
-
-web_server:
-  port: 80
-
-light:
-  - platform: monochromatic
-    name: "Channel 1"
-    output: pwm_1
-
-  - platform: monochromatic
-    name: "Channel 2"
-    output: pwm_2
-
-  - platform: monochromatic
-    name: "Channel 3"
-    output: pwm_3
-
-  - platform: monochromatic
-    name: "Channel 4"
-    output: pwm_4
-
-  - platform: monochromatic
-    name: "Channel 5"
-    output: pwm_5
-
-#  Alternatively, use RGBWW light platform
-#  - platform: rgbww
-#    name: ${device_name} Led Stip
-#    red: pwm_1
-#    green: pwm_2
-#    blue: pwm_3
-#    cold_white: pwm_4
-#    warm_white: pwm_5
-
-output:
-  - platform: ledc
-    pin: GPIO13
-    id: pwm_1
-
-  - platform: ledc
-    pin: GPIO12
-    id: pwm_2
-
-  - platform: ledc
-    pin: GPIO14
-    id: pwm_3
-
-  - platform: ledc
-    pin: GPIO16
-    id: pwm_4
-
-  - platform: ledc
-    pin: GPIO17
-    id: pwm_5
-
-  - platform: gpio
-    id: mux_a
-    pin: 0
-
-  - platform: gpio
-    id: mux_b
-    pin: 2
-
-binary_sensor:
-  - platform: gpio
-    pin:
-      number: GPIO35
-      inverted: True
-    name: ${device_name} Reset Button
-    filters:
-      - delayed_on_off: 10ms
-
-  - platform: gpio
-    id: in36
-    pin: { number: 36, mode: INPUT }
-  - platform: gpio
-    id: in37
-    pin: { number: 37, mode: INPUT }
-  - platform: gpio
-    id: in38
-    pin: { number: 38, mode: INPUT }
-  - platform: gpio
-    id: in39
-    pin: { number: 39, mode: INPUT }
-
-  - platform: template
-    name: "SW1"
-    id: sw1
-
-  - platform: template
-    name: "SW2"
-    id: sw2
-
-  - platform: template
-    name: "SW3"
-    id: sw3
-
-  - platform: template
-    name: "SW4"
-    id: sw4
-
-  - platform: template
-    name: "SW5"
-    id: sw5
-
-interval:
-  - interval: 50ms
-    then:
-      - lambda: |-
-          id(mux_a).turn_on();
-          id(mux_b).turn_off();
-          delay(1);
-          id(sw4).publish_state(gpio_get_level(GPIO_NUM_36) == 0);
-
-          id(mux_a).turn_off();
-          id(mux_b).turn_on();
-          delay(1);
-          id(sw1).publish_state(gpio_get_level(GPIO_NUM_36) == 0);
-          id(sw2).publish_state(gpio_get_level(GPIO_NUM_37) == 0);
-          id(sw3).publish_state(gpio_get_level(GPIO_NUM_38) == 0);
-          id(sw5).publish_state(gpio_get_level(GPIO_NUM_39) == 0);
-
-
+```yaml file=switch-inputs.yaml
 ```

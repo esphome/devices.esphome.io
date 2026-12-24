@@ -1,0 +1,103 @@
+esphome:
+  name: shelly-pro-rgbww-pm
+  platformio_options:
+    board_build.flash_mode: dio
+
+esp32:
+  board: esp32dev
+  variant: esp32
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+  partitions: partitions_8mb_ota.csv
+
+logger:
+
+wifi:
+  ap: {}
+
+light:
+  - platform: monochromatic
+    name: "Channel 1"
+    output: pwm_1
+
+  - platform: monochromatic
+    name: "Channel 2"
+    output: pwm_2
+
+  - platform: monochromatic
+    name: "Channel 3"
+    output: pwm_3
+
+  - platform: monochromatic
+    name: "Channel 4"
+    output: pwm_4
+
+  - platform: monochromatic
+    name: "Channel 5"
+    output: pwm_5
+
+#  Alternatively, use RGBWW light platform
+#  - platform: rgbww
+#    name: "Led Strip"
+#    red: pwm_1
+#    green: pwm_2
+#    blue: pwm_3
+#    cold_white: pwm_4
+#    warm_white: pwm_5
+
+output:
+  - platform: ledc
+    pin: GPIO13
+    id: pwm_1
+    frequency: 16000Hz
+
+  - platform: ledc
+    pin: GPIO12
+    id: pwm_2
+    frequency: 16000Hz
+
+  - platform: ledc
+    pin: GPIO14
+    id: pwm_3
+    frequency: 16000Hz
+
+  - platform: ledc
+    pin: GPIO16
+    id: pwm_4
+    frequency: 16000Hz
+
+  - platform: ledc
+    pin: GPIO15
+    id: pwm_5
+    frequency: 16000Hz
+
+  - platform: gpio
+    id: mux_a
+    pin: 0
+
+  - platform: gpio
+    id: mux_b
+    pin: 2
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO35
+      inverted: true
+    name: "Reset Button"
+    filters:
+      - delayed_on_off: 10ms
+
+  - platform: gpio
+    id: in36
+    pin: {number: 36, mode: INPUT}
+  - platform: gpio
+    id: in37
+    pin: {number: 37, mode: INPUT}
+  - platform: gpio
+    id: in38
+    pin: {number: 38, mode: INPUT}
+  - platform: gpio
+    id: in39
+    pin: {number: 39, mode: INPUT}
