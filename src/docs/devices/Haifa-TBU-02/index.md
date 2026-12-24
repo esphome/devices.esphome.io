@@ -18,7 +18,7 @@ This page covers the Wi-Fi version with an ESP8266. Zigbee sockets that look the
 The [Milfra TBU02](https://templates.blakadder.com/milfra_TBU02.html) looks the same and uses the same pins. That page
 warns that newer units have a different Wi-Fi module, so check for an ESP8266EX on the board before flashing.
 
-![Front layout](front.png "Drawing of the front, not a photo")
+![Front of the socket](front.jpg "Product image of the front")
 
 ## Safety
 
