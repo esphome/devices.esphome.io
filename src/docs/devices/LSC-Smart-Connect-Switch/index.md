@@ -16,6 +16,8 @@ The latest LSC Smart Connect Switch devices use the Tuya WB2S module, which is n
 
 ## GPIO Pinout
 
+![Button on GPIO13, relay on GPIO12 and status LED on GPIO4](pinout.svg "LSC Smart Connect Switch GPIOs")
+
 | Pin    | Function                            |
 | ------ | ----------------------------------- |
 | GPIO4  | LED (on: 0 /off: 1)                 |
@@ -25,6 +27,7 @@ The latest LSC Smart Connect Switch devices use the Tuya WB2S module, which is n
 ## Basic configuration
 
 ```yaml file=config.yaml
+```
 
 [https://thibmaek.com/posts/flashing-esphome-to-lsc-smart-connect-action-switches-power-plugs](https://thibmaek.com/posts/flashing-esphome-to-lsc-smart-connect-action-switches-power-plugs)
 
