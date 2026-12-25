@@ -1,0 +1,230 @@
+# Measurement, ppm conversion, alarm and siren. Everything runs on the device, also without Wi-Fi.
+substitutions:
+  # REPLACE with the factory calibration of your own unit, see "Calibration"
+  gas_ppm_per_mv: "12.50"
+  co_ppm_per_mv: "0.467"
+  # Limits of the original firmware: *_count readings in a row above *_limit, or one at *_instant
+  gas_limit: "1500"
+  gas_count: "3"
+  gas_instant: "4500"
+  co_limit: "30"
+  co_count: "4"
+  co_instant: "128"
+  # Accepted zero point in mV
+  gas_zero_min: "401"
+  gas_zero_max: "759"
+  co_zero_min: "501"
+  co_zero_max: "799"
+  warmup_ms: "180000"
+
+# Keep measuring without Wi-Fi or Home Assistant. The default is a reboot after 15 minutes,
+# and every reboot means a new warm-up without any alarm.
+api:
+  reboot_timeout: 0s
+
+wifi:
+  reboot_timeout: 0s
+
+globals:
+  - id: gas_selected
+    type: bool
+    initial_value: "true"
+  - id: gas_zero
+    type: float
+    initial_value: "0"
+  - id: co_zero
+    type: float
+    initial_value: "0"
+  - id: gas_fault
+    type: bool
+    initial_value: "false"
+  - id: co_fault
+    type: bool
+    initial_value: "false"
+  # Zero points that survive a restart, kept separate so that the flash is rarely written
+  - id: gas_zero_saved
+    type: float
+    restore_value: true
+    initial_value: "0"
+  - id: co_zero_saved
+    type: float
+    restore_value: true
+    initial_value: "0"
+  - id: siren_muted
+    type: bool
+    initial_value: "false"
+
+sensor:
+  - platform: template
+    id: gas_ppm
+    name: Gas
+    icon: mdi:gas-burner
+    unit_of_measurement: ppm
+    accuracy_decimals: 0
+    state_class: measurement
+    update_interval: never
+    filters:
+      - or:
+          - throttle: 60s
+          - delta: 5.0
+
+  - platform: template
+    id: co_ppm
+    name: Carbon Monoxide
+    device_class: carbon_monoxide
+    unit_of_measurement: ppm
+    accuracy_decimals: 0
+    state_class: measurement
+    update_interval: never
+    filters:
+      - or:
+          - throttle: 60s
+          - delta: 5.0
+
+  - platform: template
+    id: gas_mv
+    name: Gas Raw
+    entity_category: diagnostic
+    unit_of_measurement: mV
+    accuracy_decimals: 0
+    update_interval: never
+    filters:
+      - or:
+          - throttle: 60s
+          - delta: 3.0
+
+  - platform: template
+    id: co_mv
+    name: Carbon Monoxide Raw
+    entity_category: diagnostic
+    unit_of_measurement: mV
+    accuracy_decimals: 0
+    update_interval: never
+    filters:
+      - or:
+          - throttle: 60s
+          - delta: 3.0
+
+binary_sensor:
+  - platform: template
+    id: gas_alarm
+    name: Gas Alarm
+    device_class: gas
+    on_press:
+      - globals.set: {id: siren_muted, value: "false"}
+
+  - platform: template
+    id: co_alarm
+    name: Carbon Monoxide Alarm
+    device_class: carbon_monoxide
+    on_press:
+      - globals.set: {id: siren_muted, value: "false"}
+
+  - platform: template
+    id: fault
+    name: Fault
+    device_class: problem
+    entity_category: diagnostic
+
+  - platform: template
+    id: warming_up
+    name: Warming Up
+    entity_category: diagnostic
+
+  # A press during an alarm mutes the siren until the next alarm
+  - id: !extend front_button
+    on_press:
+      - if:
+          condition:
+            lambda: return id(gas_alarm).state || id(co_alarm).state;
+          then:
+            - globals.set: {id: siren_muted, value: "true"}
+
+button:
+  - platform: template
+    name: Test Siren
+    entity_category: diagnostic
+    on_press:
+      - output.set_level:
+          id: siren
+          level: 50%
+      - delay: 200ms
+      - output.turn_off: siren
+
+  - platform: template
+    name: Reset Zero Points
+    entity_category: config
+    on_press:
+      - globals.set: {id: gas_zero, value: "0"}
+      - globals.set: {id: co_zero, value: "0"}
+      - globals.set: {id: gas_zero_saved, value: "0"}
+      - globals.set: {id: co_zero_saved, value: "0"}
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          struct Channel { int over; int under; bool alarm; };
+          static Channel gas{}, co{};
+          const bool is_gas = id(gas_selected);
+          Channel &ch = is_gas ? gas : co;
+          float &zero = is_gas ? id(gas_zero) : id(co_zero);
+          float &saved = is_gas ? id(gas_zero_saved) : id(co_zero_saved);
+          bool &sensor_fault = is_gas ? id(gas_fault) : id(co_fault);
+          const float zero_min = is_gas ? ${gas_zero_min} : ${co_zero_min};
+          const float zero_max = is_gas ? ${gas_zero_max} : ${co_zero_max};
+          const float factor = is_gas ? ${gas_ppm_per_mv}f : ${co_ppm_per_mv}f;
+          const float limit = is_gas ? ${gas_limit} : ${co_limit};
+          const float instant = is_gas ? ${gas_instant} : ${co_instant};
+          const int count = is_gas ? ${gas_count} : ${co_count};
+
+          // 7 samples, sorted, mean of the middle three
+          float values[7];
+          for (float &value : values) value = id(adc_input).sample() * 1000.0f;
+          std::sort(values, values + 7);
+          const float mv = (values[2] + values[3] + values[4]) / 3.0f;
+          (is_gas ? id(gas_mv) : id(co_mv))->publish_state(mv);
+
+          static bool warm = false;
+          if (!warm && millis() >= ${warmup_ms}) warm = true;
+          id(warming_up).publish_state(!warm);
+
+          if (warm) {
+            // After a restart the saved zero point applies, otherwise existing gas would count as zero
+            if (zero == 0 && saved >= zero_min && saved <= zero_max) {
+              zero = saved;
+              ESP_LOGI("alarm", "%s: zero point %.1f mV restored", is_gas ? "Gas" : "CO", zero);
+            }
+            if (zero == 0 && mv >= zero_min && mv <= zero_max) zero = mv;
+            // The zero point only follows downwards, upwards it could hide a slow leak
+            if (zero > 0 && mv < zero && mv >= zero_min) zero += (mv - zero) * 0.02f;
+            // Only save changes of 2 mV or more to spare the flash
+            if (zero > 0 && std::fabs(zero - saved) >= 2.0f) saved = zero;
+            // No zero point and above the valid range: leak at the very first start, assume the lowest one
+            const float reference = zero > 0 ? zero : mv > zero_max ? zero_min : 0.0f;
+            sensor_fault = reference == 0 || mv < zero_min * 0.5f;
+
+            if (reference > 0) {
+              const float ppm = std::max(0.0f, (mv - reference) * factor);
+              ch.over = ppm > limit ? ch.over + 1 : 0;
+              ch.under = ppm > limit ? 0 : ch.under + 1;
+              if (ppm >= instant || ch.over >= count) ch.alarm = true;
+              else if (ch.under >= 3) ch.alarm = false;
+              (is_gas ? id(gas_ppm) : id(co_ppm))->publish_state(sensor_fault ? NAN : ppm);
+            }
+            (is_gas ? id(gas_alarm) : id(co_alarm))->publish_state(ch.alarm);
+            id(fault).publish_state(id(gas_fault) || id(co_fault));
+          }
+
+          // Switch over now, the signal has 1 s to settle before the next reading
+          id(gas_selected) = !is_gas;
+          id(sensor_select).set_state(id(gas_selected));
+
+  - interval: 500ms
+    then:
+      - lambda: |-
+          static bool sounding = false;
+          const bool active = (id(gas_alarm).state || id(co_alarm).state) && !id(siren_muted);
+          if (!active && !sounding) return;
+          sounding = active && !sounding;
+          id(siren).set_level(sounding ? 0.5f : 0.0f);
