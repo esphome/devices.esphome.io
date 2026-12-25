@@ -1,0 +1,151 @@
+esphome:
+  name: ekf
+  friendly_name: "EKF Connect PRO (EKF RCE-2-WF)"
+
+bk72xx:
+  board: cbu
+
+uart:
+  id: BL0942
+  tx_pin: P11
+  rx_pin: P10
+  baud_rate: 4800
+  stop_bits: 1
+
+logger:
+  baud_rate: 115200
+  hardware_uart: UART2
+
+wifi:
+  ap:
+
+light:
+  - platform: status_led
+    id: status
+    pin:
+      number: P6
+      inverted: true
+
+binary_sensor:
+  - platform: gpio
+    id: button0
+    internal: true
+    pin:
+      number: P24
+      inverted: true
+    on_multi_click:
+      - timing:
+          - ON for at most 200ms
+          - OFF for at least 300ms
+        then:
+          - switch.toggle: relay_1
+      - timing:
+          - ON for at most 200ms
+          - OFF for at most 200ms
+          - ON for at most 200ms
+          - OFF for at least 300ms
+        then:
+          - switch.toggle: relay_2
+      - timing:
+          - ON for at most 200ms
+          - OFF for at most 200ms
+          - ON for at most 200ms
+          - OFF for at most 200ms
+          - ON for at most 200ms
+          - OFF for at least 300ms
+        then:
+          - switch.toggle: relay_3
+      - timing:
+          - ON for at most 200ms
+          - OFF for at most 200ms
+          - ON for at most 200ms
+          - OFF for at most 200ms
+          - ON for at most 200ms
+          - OFF for at most 200ms
+          - ON for at most 200ms
+          - OFF for at least 300ms
+        then:
+          - switch.toggle: relay_4
+      - timing:
+          - ON for at most 200ms
+          - OFF for at most 200ms
+          - ON for at most 200ms
+          - OFF for at most 200ms
+          - ON for at most 200ms
+          - OFF for at most 200ms
+          - ON for at most 200ms
+          - OFF for at most 200ms
+          - ON for at most 200ms
+          - OFF for at least 300ms
+        then:
+          - switch.toggle: relay_5
+
+switch:
+  - platform: gpio
+    id: relay_1
+    name: Socket 1
+    icon: mdi:power-socket-eu
+    pin: P7
+    restore_mode: RESTORE_DEFAULT_ON
+
+  - platform: gpio
+    id: relay_2
+    name: Socket 2
+    icon: mdi:power-socket-eu
+    pin: P22
+    restore_mode: RESTORE_DEFAULT_ON
+
+  - platform: gpio
+    id: relay_3
+    name: Socket 3
+    icon: mdi:power-socket-eu
+    pin: P20
+    restore_mode: RESTORE_DEFAULT_ON
+
+  - platform: gpio
+    id: relay_4
+    name: Socket 4
+    icon: mdi:power-socket-eu
+    pin: P8
+    restore_mode: RESTORE_DEFAULT_ON
+
+  - platform: gpio
+    id: relay_5
+    name: USB
+    icon: mdi:usb
+    pin: P26
+    restore_mode: RESTORE_DEFAULT_ON
+
+sensor:
+  - platform: bl0942
+    uart_id: BL0942
+    voltage:
+      id: voltage
+      name: Voltage
+      filters:
+        - delta: 0.1
+    voltage_reference: 15873.35944299  # default, needs calibration
+    current:
+      id: current
+      name: Current
+      filters:
+        - delta: 0.1
+    current_reference: 251213.46469622  # default, needs calibration
+    power:
+      id: power
+      name: Power
+      filters:
+        - multiply: -1
+        - delta: 0.5
+    energy:
+      id: energy
+      name: Energy
+      filters:
+        - delta: 1
+    frequency:
+      id: frequency
+      name: Frequency
+      accuracy_decimals: 0
+      filters:
+        - delta: 1
+    update_interval: 0.5s
