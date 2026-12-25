@@ -56,3 +56,6 @@ Information on how to obtain the bindkey for the remote, configure ESPHome, and 
 
 - [The GitHub repo](https://github.com/vanzi11a/esphome-xiaomi_monitor_light_bar_s1)
 - [Documentation index](https://github.com/vanzi11a/esphome-xiaomi_monitor_light_bar_s1/blob/main/README.md)
+- [Flashing over the network (general Yeelight guide)][network-ota]
+
+[network-ota]: https://github.com/syssi/esphome-yeelight-ceiling-light/blob/main/docs/flashing-over-the-network.md
