@@ -1,0 +1,15 @@
+sensor:
+  - platform: scd4x
+    id: scd41
+    co2:
+      name: CO2
+      id: scd41_co2
+    humidity:
+      name: Humidity
+      id: scd41_humidity
+      internal: true
+    temperature:
+      name: Temperature
+      id: scd41_temperature
+      internal: true
+    automatic_self_calibration: false
