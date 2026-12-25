@@ -51,7 +51,7 @@ Compatible mmWave sensors (validated only):
 ## Support
 
 - [Shop](https://shop.everythingsmart.io/products/everything-presence-one-kit)
-- [Official Documentation](https://docs.everythingsmart.io/s/products/doc/everything-presence-one-ep1-3R178yZSUP)
+- [Official Documentation](https://docs.everythingsmart.io/docs/products/everything-presence-one-ep1)
 - [GitHub](https://github.com/EverythingSmartHome/everything-presence-one)
 - [YouTube](https://www.youtube.com/@EverythingSmartHome)
 - [Discord](https://discord.everythingsmarthome.co.uk/)
