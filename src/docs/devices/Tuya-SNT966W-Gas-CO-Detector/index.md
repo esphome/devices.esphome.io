@@ -25,12 +25,12 @@ display.
 > Do not rely on it as your only protection. You build and use it at your own risk.
 
 - **Mains voltage:** the power supply inside is connected directly to the mains. Never plug the detector in while it is
-  open or while a serial adapter is connected. Its large capacitors can stay charged after unplugging: wait a few
-  minutes before opening the case and do not touch that part of the board.
-- **Tested:** the gas alarm was triggered with lighter gas, using a larger configuration. The files on this page are a
-  reduced version of it. They compile, but were not run on the device in this form.
-- **Only simulated:** the CO alarm, and the behavior after a restart during a leak, which was added after the test with
-  lighter gas.
+  open or while a serial adapter is connected. Its large capacitors can stay charged after unplugging. Before
+  you handle or solder the board, check with a meter rated for mains voltage that no dangerous voltage is left. If there
+  is, do not touch the board and have a qualified person discharge it.
+- **Tested:** the gas alarm was triggered with lighter gas, using a larger configuration and an earlier version of the
+  alarm code. The files on this page are a reduced version. They compile, but were not run on the device in this form.
+- **Only simulated:** the current alarm code, including the CO alarm, a restart during a leak and a sensor failure.
 - **Not tested:** the accuracy of the ppm values against a reference instrument, and restoring the original firmware.
 - **Independent work:** this page is not connected to the manufacturer or the sellers. The alarm limits and the
   calibration data come from the original firmware of one device.
@@ -168,7 +168,9 @@ This file only describes the hardware. **It does not raise an alarm on its own.*
 
 The older BDK version is set on purpose. Users report
 [Wi-Fi problems with version 3.0.78](https://github.com/esphome/esphome/issues/22977), for example on WPA2/WPA3 mixed
-networks. Version 3.0.33 works on this device.
+networks. Version 3.0.33 works on this device, but it has WPA3 turned off: the detector cannot join a WPA3-only network.
+For such a network, remove the `platformio_options` block to build with the default BDK, which supports WPA3. This was
+not tested on this device.
 
 ## Measurement and alarm
 
@@ -181,11 +183,14 @@ Replace `gas_ppm_per_mv` and `co_ppm_per_mv` with the values of your own unit.
 - **Every start** means three minutes of warm-up without any alarm, also after a power cut or an update.
 - **Start the detector for the first time only in clean air.** After the first warm-up it takes the current voltages as
   zero points and saves them. After a restart it uses the saved values, so gas that is already present is detected.
-- If a voltage is above the valid range and there is no saved zero point, the alarm goes off as well.
+- If there is no saved zero point and a voltage is above the valid range, the alarm goes off as well. It then **stays on
+  until you press `Reset Zero Points`** in clean air, even if the voltage drops or the detector restarts. This
+  button is only available in Home Assistant, the button on the device just mutes the siren.
 - The zero points only follow downwards. If a value stays clearly above 0 in clean air, press `Reset Zero Points`. Never
-  press it during an alarm: it takes the current values as zero.
+  press it while gas may be present: it takes the current values as zero.
 - `Fault` turns on when a sensor voltage is too low. **It does not sound the siren**, so set up a notification for it in
-  Home Assistant.
+  Home Assistant. An alarm that is already active stays on until valid readings show that the
+  gas is gone.
 - Pressing the button during an alarm mutes the siren until the next alarm.
 - Without Wi-Fi or Home Assistant the detector keeps measuring and does not reboot.
 

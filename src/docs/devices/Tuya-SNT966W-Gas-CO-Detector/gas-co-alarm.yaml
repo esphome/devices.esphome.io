@@ -25,6 +25,10 @@ api:
 wifi:
   reboot_timeout: 0s
 
+# Write the zero points to flash right away instead of after a minute
+preferences:
+  flash_write_interval: 1s
+
 globals:
   - id: gas_selected
     type: bool
@@ -50,6 +54,15 @@ globals:
     type: float
     restore_value: true
     initial_value: "0"
+  # Alarm without a zero point: stays on until "Reset Zero Points" confirms clean air
+  - id: gas_locked
+    type: bool
+    restore_value: true
+    initial_value: "false"
+  - id: co_locked
+    type: bool
+    restore_value: true
+    initial_value: "false"
   - id: siren_muted
     type: bool
     initial_value: "false"
@@ -159,6 +172,8 @@ button:
       - globals.set: {id: co_zero, value: "0"}
       - globals.set: {id: gas_zero_saved, value: "0"}
       - globals.set: {id: co_zero_saved, value: "0"}
+      - globals.set: {id: gas_locked, value: "false"}
+      - globals.set: {id: co_locked, value: "false"}
 
 interval:
   - interval: 1s
@@ -170,10 +185,11 @@ interval:
           Channel &ch = is_gas ? gas : co;
           float &zero = is_gas ? id(gas_zero) : id(co_zero);
           float &saved = is_gas ? id(gas_zero_saved) : id(co_zero_saved);
+          bool &locked = is_gas ? id(gas_locked) : id(co_locked);
           bool &sensor_fault = is_gas ? id(gas_fault) : id(co_fault);
           const float zero_min = is_gas ? ${gas_zero_min} : ${co_zero_min};
           const float zero_max = is_gas ? ${gas_zero_max} : ${co_zero_max};
-          const float factor = is_gas ? ${gas_ppm_per_mv}f : ${co_ppm_per_mv}f;
+          const float factor = is_gas ? ${gas_ppm_per_mv} : ${co_ppm_per_mv};
           const float limit = is_gas ? ${gas_limit} : ${co_limit};
           const float instant = is_gas ? ${gas_instant} : ${co_instant};
           const int count = is_gas ? ${gas_count} : ${co_count};
@@ -195,23 +211,31 @@ interval:
               zero = saved;
               ESP_LOGI("alarm", "%s: zero point %.1f mV restored", is_gas ? "Gas" : "CO", zero);
             }
-            if (zero == 0 && mv >= zero_min && mv <= zero_max) zero = mv;
+            if (zero == 0 && !locked && mv >= zero_min && mv <= zero_max) zero = mv;
             // The zero point only follows downwards, upwards it could hide a slow leak
             if (zero > 0 && mv < zero && mv >= zero_min) zero += (mv - zero) * 0.02f;
             // Only save changes of 2 mV or more to spare the flash
             if (zero > 0 && std::fabs(zero - saved) >= 2.0f) saved = zero;
             // No zero point and above the valid range: leak at the very first start, assume the lowest one
-            const float reference = zero > 0 ? zero : mv > zero_max ? zero_min : 0.0f;
+            const bool above_range = zero == 0 && mv > zero_max;
+            const float reference = zero > 0 ? zero : (locked || above_range) ? zero_min : 0.0f;
             sensor_fault = reference == 0 || mv < zero_min * 0.5f;
 
-            if (reference > 0) {
-              const float ppm = std::max(0.0f, (mv - reference) * factor);
-              ch.over = ppm > limit ? ch.over + 1 : 0;
-              ch.under = ppm > limit ? 0 : ch.under + 1;
+            const float ppm = std::max(0.0f, (mv - reference) * factor);
+            if (sensor_fault) {
+              // An invalid reading must not end a running alarm
+              ch.over = ch.under = 0;
+            } else {
+              const bool over = ppm > limit || above_range;
+              ch.over = over ? ch.over + 1 : 0;
+              ch.under = over ? 0 : ch.under + 1;
               if (ppm >= instant || ch.over >= count) ch.alarm = true;
               else if (ch.under >= 3) ch.alarm = false;
-              (is_gas ? id(gas_ppm) : id(co_ppm))->publish_state(sensor_fault ? NAN : ppm);
             }
+            if (ch.alarm && above_range) locked = true;
+            if (zero > 0) locked = false;
+            if (locked) ch.alarm = true;
+            (is_gas ? id(gas_ppm) : id(co_ppm))->publish_state(sensor_fault ? NAN : ppm);
             (is_gas ? id(gas_alarm) : id(co_alarm))->publish_state(ch.alarm);
             id(fault).publish_state(id(gas_fault) || id(co_fault));
           }
