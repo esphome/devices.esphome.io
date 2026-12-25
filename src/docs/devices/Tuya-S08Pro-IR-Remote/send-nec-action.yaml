@@ -1,0 +1,12 @@
+# Home Assistant action esphome.<device_name>_send_nec {address: ..., command: ...}
+api:
+  actions:
+    - action: send_nec
+      variables:
+        address: int
+        command: int
+      then:
+        - remote_transmitter.transmit_nec:
+            transmitter_id: ir_tx
+            address: !lambda "return address;"
+            command: !lambda "return command;"
