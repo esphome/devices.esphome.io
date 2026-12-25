@@ -1,0 +1,75 @@
+substitutions:
+  name: lsc-switch-01
+  friendly_name: lsc-switch-01
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+bk72xx:
+  board: generic-bk7231n-qfn32-tuya
+
+# Enable logging
+logger:
+
+sensor:
+  - platform: wifi_signal
+    name: "WiFi Signal Sensor"
+    update_interval: 60s
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: IP Address
+      entity_category: diagnostic
+
+binary_sensor:
+  - platform: status
+    name: Status
+    entity_category: diagnostic
+
+  - platform: gpio
+    pin:
+      number: P7
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    name: "Power Button"
+    on_press:
+      - switch.toggle: relay
+
+switch:
+  - platform: gpio
+    # RED
+    id: led_1
+    pin:
+      number: P6
+      inverted: false
+
+  - platform: gpio
+    # BLUE
+    id: led_2
+    pin:
+      number: P26
+      inverted: false
+
+  - platform: gpio
+    name: Switch
+    pin: P8
+    id: relay
+
+    # Turn off red LED to show blue when turned on
+    on_turn_on:
+      - switch.turn_on: led_2
+      - switch.turn_off: led_1
+
+    # Turns on the red LED once the plug is turned off
+    on_turn_off:
+      - switch.turn_off: led_2
+      - switch.turn_on: led_1
+
+button:
+  - platform: restart
+    id: restart_button
+    name: Restart
+    entity_category: diagnostic
