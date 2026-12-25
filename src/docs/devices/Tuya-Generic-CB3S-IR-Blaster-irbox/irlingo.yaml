@@ -1,0 +1,35 @@
+esphome:
+  name: ir-blaster
+  friendly_name: IR blaster
+
+bk72xx:
+  board: generic-bk7231n-qfn32-tuya
+
+logger:
+
+external_components:
+  - source: github://mortenmathiasen/irlingo@v3.10.0
+    components: [irlingo]
+
+remote_transmitter:
+  id: ir_tx
+  pin: P7
+  carrier_duty_percent: 50%
+
+irlingo:
+  - id: tv
+    remote: sony/RM-ED011
+  - id: heatpump
+    remote: panasonic/hvac_panasonic
+
+button:
+  - platform: irlingo
+    remote_id: tv
+    name: TV power
+    features: {key: KEY_POWER}
+
+climate:
+  - platform: irlingo
+    remote_id: heatpump
+    name: Heat pump
+    fixed: {option: AUTO, updown: AUTO, leftright: AUTO}
