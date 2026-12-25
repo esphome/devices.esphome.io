@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Unit tests for src/integrations/remark-yaml-include.ts - the `includeDirective`
+ * Unit tests for src/integrations/remark-yaml-include.ts - the `packageSnippet`
  * helper and the `url=` allowlist behaviour of the remark plugin itself. Run
  * with:
  *
@@ -15,94 +15,120 @@ import { VFile } from "vfile";
 import type { Root } from "mdast";
 
 import remarkYamlInclude, {
-  includeDirective,
+  packageSnippet,
 } from "../src/integrations/remark-yaml-include.ts";
 
-test("includeDirective handles the canonical GitHub shapes", () => {
+test("packageSnippet handles the canonical GitHub shapes", () => {
   assert.equal(
-    includeDirective("https://github.com/o/r/blob/main/path/x.yaml"),
-    "!include github://o/r/path/x.yaml@main"
+    packageSnippet("https://github.com/o/r/blob/main/path/x.yaml"),
+    "packages:\n  device: github://o/r/path/x.yaml@main"
   );
   assert.equal(
-    includeDirective("https://github.com/o/r/blob/refs/heads/dev/x.yaml"),
-    "!include github://o/r/x.yaml@dev"
+    packageSnippet("https://github.com/o/r/blob/refs/heads/dev/x.yaml"),
+    "packages:\n  device: github://o/r/x.yaml@dev"
   );
   assert.equal(
-    includeDirective("https://raw.githubusercontent.com/o/r/main/x.yaml"),
-    "!include github://o/r/x.yaml@main"
-  );
-});
-
-test("includeDirective handles the canonical Codeberg shapes", () => {
-  assert.equal(
-    includeDirective("https://codeberg.org/o/r/src/branch/main/x.yaml"),
-    "!include codeberg://o/r/x.yaml@main"
-  );
-  assert.equal(
-    includeDirective("https://codeberg.org/o/r/raw/tag/v1.2.3/x.yaml"),
-    "!include codeberg://o/r/x.yaml@v1.2.3"
+    packageSnippet("https://raw.githubusercontent.com/o/r/main/x.yaml"),
+    "packages:\n  device: github://o/r/x.yaml@main"
   );
 });
 
-test("includeDirective returns null for Codeberg with too few segments", () => {
-  assert.equal(includeDirective("https://codeberg.org/o/r/src/branch/main"), null);
+test("packageSnippet handles the canonical Codeberg shapes", () => {
+  assert.equal(
+    packageSnippet("https://codeberg.org/o/r/src/branch/main/x.yaml"),
+    "packages:\n  device: codeberg://o/r/x.yaml@main"
+  );
+  assert.equal(
+    packageSnippet("https://codeberg.org/o/r/raw/tag/v1.2.3/x.yaml"),
+    "packages:\n  device: codeberg://o/r/x.yaml@v1.2.3"
+  );
 });
 
-test("includeDirective returns null for Codeberg with the wrong type segment", () => {
+test("packageSnippet returns null for Codeberg with too few segments", () => {
+  assert.equal(packageSnippet("https://codeberg.org/o/r/src/branch/main"), null);
+});
+
+test("packageSnippet returns null for Codeberg with the wrong type segment", () => {
   assert.equal(
-    includeDirective("https://codeberg.org/o/r/src/blob/main/x.yaml"),
+    packageSnippet("https://codeberg.org/o/r/src/blob/main/x.yaml"),
     null
   );
 });
 
-test("includeDirective handles the canonical GitLab shape", () => {
+test("packageSnippet handles the canonical GitLab shape", () => {
   assert.equal(
-    includeDirective("https://gitlab.com/o/r/-/blob/main/x.yaml"),
-    "!include gitlab://o/r/x.yaml@main"
+    packageSnippet("https://gitlab.com/o/r/-/blob/main/x.yaml"),
+    "packages:\n  device: gitlab://o/r/x.yaml@main"
   );
   assert.equal(
-    includeDirective("https://gitlab.com/o/r/-/raw/v1.2.3/dir/x.yaml"),
-    "!include gitlab://o/r/dir/x.yaml@v1.2.3"
+    packageSnippet("https://gitlab.com/o/r/-/raw/v1.2.3/dir/x.yaml"),
+    "packages:\n  device: gitlab://o/r/dir/x.yaml@v1.2.3"
   );
 });
 
-test("includeDirective returns null for a GitLab URL with a nested namespace", () => {
-  // ESPHome's `!include gitlab://<owner>/<repo>/…` shorthand takes a single-
-  // segment owner, so a nested namespace can't be expressed as a directive.
+test("packageSnippet returns null for a GitLab URL with a nested namespace", () => {
+  // ESPHome's `gitlab://<owner>/<repo>/…` shorthand takes a single-segment
+  // owner, so a nested namespace can't be expressed as a snippet.
   assert.equal(
-    includeDirective("https://gitlab.com/group/sub/proj/-/blob/main/x.yaml"),
+    packageSnippet("https://gitlab.com/group/sub/proj/-/blob/main/x.yaml"),
     null
   );
 });
 
-test("includeDirective returns null for a GitLab URL without a `-` separator", () => {
+test("packageSnippet returns null for a GitLab URL without a `-` separator", () => {
   assert.equal(
-    includeDirective("https://gitlab.com/o/r/blob/main/x.yaml"),
+    packageSnippet("https://gitlab.com/o/r/blob/main/x.yaml"),
     null
   );
 });
 
-test("includeDirective returns null for an unknown host and malformed input", () => {
+test("packageSnippet returns null for an unknown host and malformed input", () => {
   assert.equal(
-    includeDirective("https://bitbucket.org/o/r/raw/main/x.yaml"),
+    packageSnippet("https://bitbucket.org/o/r/raw/main/x.yaml"),
     null
   );
-  assert.equal(includeDirective("not a url"), null);
+  assert.equal(packageSnippet("not a url"), null);
 });
 
-test("includeDirective round-trips a %2F-encoded Codeberg branch name", () => {
+test("packageSnippet round-trips a %2F-encoded Codeberg branch name", () => {
   assert.equal(
-    includeDirective(
+    packageSnippet(
       "https://codeberg.org/o/r/src/branch/feature%2Ffoo/x.yaml"
     ),
-    "!include codeberg://o/r/x.yaml@feature/foo"
+    "packages:\n  device: codeberg://o/r/x.yaml@feature/foo"
   );
 });
 
-test("includeDirective returns null for a segment with a bad percent-escape", () => {
+test("packageSnippet returns null for a segment with a bad percent-escape", () => {
   assert.equal(
-    includeDirective("https://codeberg.org/o/r/src/branch/%E0%A4%A/x.yaml"),
+    packageSnippet("https://codeberg.org/o/r/src/branch/%E0%A4%A/x.yaml"),
     null
+  );
+});
+
+test("packageSnippet returns null for a percent-decoded path with a space", () => {
+  // parseUpstreamUrl decodes %20 to a literal space, which ESPHome's
+  // shorthand grammar rejects in the filename.
+  assert.equal(
+    packageSnippet("https://github.com/o/r/blob/main/a%20b/x.yaml"),
+    null
+  );
+});
+
+test("packageSnippet returns null for an owner outside ESPHome's grammar", () => {
+  // ESPHome's owner class is [a-zA-Z0-9-]+: no underscore, no dot.
+  assert.equal(
+    packageSnippet("https://codeberg.org/o_x/r/src/branch/main/x.yaml"),
+    null
+  );
+});
+
+test("packageSnippet allows a closing bracket in the ref", () => {
+  // ESPHome's GIT_REF_PATTERN excludes only the opening bracket, and git
+  // refs may contain ']'. parseUpstreamUrl decodes %5D to ']'.
+  assert.equal(
+    packageSnippet("https://github.com/o/r/blob/release%5D/x.yaml"),
+    "packages:\n  device: github://o/r/x.yaml@release]"
   );
 });
 
@@ -148,8 +174,9 @@ test("plugin renders a remote-yaml-include + copy action for an allowed Codeberg
   );
   assert.match(
     html,
-    /<yaml-include-action data-include="!include codeberg:\/\/o\/r\/x\.yaml@main">/
+    /<yaml-include-action data-include="packages:\n  device: codeberg:\/\/o\/r\/x\.yaml@main">/
   );
+  assert.doesNotMatch(html, /!include/);
   assert.equal(file.messages.length, 0);
 });
 
@@ -165,8 +192,23 @@ test("plugin renders a remote-yaml-include + copy action for an allowed GitLab u
   );
   assert.match(
     html,
-    /<yaml-include-action data-include="!include gitlab:\/\/o\/r\/x\.yaml@main">/
+    /<yaml-include-action data-include="packages:\n  device: gitlab:\/\/o\/r\/x\.yaml@main">/
   );
+  assert.equal(file.messages.length, 0);
+});
+
+test("plugin renders a source header + packages snippet for a file= fence", () => {
+  const tree = codeRoot("file=config.yaml");
+  const file = new VFile({ path: "src/docs/devices/geekmagic-ultra/index.md" });
+  runTransform(tree, file);
+
+  const html = renderedHtml(tree);
+  assert.match(html, /yaml-source-header/);
+  assert.match(
+    html,
+    /<yaml-include-action data-include="packages:\n  device: github:\/\/esphome\/devices\.esphome\.io\/src\/docs\/devices\/geekmagic-ultra\/config\.yaml@main">/
+  );
+  assert.doesNotMatch(html, /!include/);
   assert.equal(file.messages.length, 0);
 });
 
@@ -205,6 +247,20 @@ test("plugin renders a nested-namespace GitLab url without a copy action", () =>
 
   const html = renderedHtml(tree);
   assert.match(html, /<remote-yaml-include url="https:\/\/gitlab\.com\/group\/sub\/proj\/-\/blob\/main\/x\.yaml">/);
+  assert.doesNotMatch(html, /<yaml-include-action/);
+  assert.equal(file.messages.length, 0);
+});
+
+test("plugin renders a percent-decoded path url without a copy action", () => {
+  const tree = codeRoot("url=https://github.com/o/r/blob/main/a%20b/x.yaml");
+  const file = new VFile({ path: "src/docs/devices/Foo/index.md" });
+  runTransform(tree, file);
+
+  const html = renderedHtml(tree);
+  assert.match(
+    html,
+    /<remote-yaml-include url="https:\/\/github\.com\/o\/r\/blob\/main\/a%20b\/x\.yaml">/
+  );
   assert.doesNotMatch(html, /<yaml-include-action/);
   assert.equal(file.messages.length, 0);
 });
