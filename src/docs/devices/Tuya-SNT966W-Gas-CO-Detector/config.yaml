@@ -1,0 +1,47 @@
+# Hardware definition only. On its own this measures nothing and raises NO alarm,
+# add gas-co-alarm.yaml for that.
+esphome:
+  name: gas-co-detector
+  friendly_name: Gas CO Detector
+  platformio_options:
+    # BDK 3.0.78 is reported to fail on WPA2/WPA3 mixed networks (esphome/esphome#22977)
+    custom_versions.beken-bdk: "3.0.33"
+
+bk72xx:
+  board: cbu
+
+logger:
+  hardware_uart: UART1
+
+wifi:
+  ap:
+
+output:
+  # High: gas sensor on P23, low: CO sensor on P23
+  - platform: gpio
+    id: sensor_select
+    pin: P14
+
+  - platform: libretiny_pwm
+    id: siren
+    pin: P8
+    frequency: 2000 Hz
+
+sensor:
+  - platform: adc
+    id: adc_input
+    pin: P23
+    internal: true
+    update_interval: never
+
+binary_sensor:
+  - platform: gpio
+    id: front_button
+    name: Button
+    entity_category: diagnostic
+    pin:
+      number: P9
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 30ms
