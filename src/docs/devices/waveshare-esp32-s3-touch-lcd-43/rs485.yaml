@@ -1,0 +1,10 @@
+# The SP3485 transceiver switches direction automatically, so no flow control pin is needed.
+uart:
+  - id: rs485_uart
+    tx_pin: GPIO16
+    rx_pin: GPIO15
+    baud_rate: 9600
+
+modbus:
+  - id: rs485_modbus
+    uart_id: rs485_uart
