@@ -8,7 +8,7 @@ board: esp8266
 
 ## Manufacturer
 
-[Tcpsmart.eu](https://www.tcpsmart.eu/)
+TCP Smart
 
 ## Available from
 
