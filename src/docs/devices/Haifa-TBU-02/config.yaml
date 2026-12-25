@@ -1,0 +1,87 @@
+esphome:
+  name: haifa-tbu-02
+  friendly_name: Haifa TBU-02
+
+esp8266:
+  board: esp01_1m
+  restore_from_flash: true
+
+preferences:
+  flash_write_interval: 30s
+
+switch:
+  - platform: gpio
+    id: relay_right
+    name: Right
+    pin: GPIO12
+    restore_mode: RESTORE_DEFAULT_OFF
+  - platform: gpio
+    id: relay_left
+    name: Left
+    pin: GPIO13
+    restore_mode: RESTORE_DEFAULT_OFF
+  - platform: gpio
+    id: usb_power
+    name: USB
+    pin: GPIO14
+    restore_mode: RESTORE_DEFAULT_OFF
+
+binary_sensor:
+  - platform: gpio
+    id: button_right
+    internal: true
+    pin:
+      number: GPIO5
+      inverted: true
+    filters:
+      - delayed_on: 50ms
+      - delayed_off: 50ms
+    on_press:
+      - script.execute: toggle_right
+  - platform: gpio
+    id: button_left
+    internal: true
+    pin:
+      number: GPIO16
+      inverted: true
+    use_interrupt: false
+    filters:
+      - delayed_on: 50ms
+      - delayed_off: 50ms
+    on_press:
+      - script.execute: toggle_left
+
+# The delay ignores further presses for one second
+script:
+  - id: toggle_right
+    mode: single
+    then:
+      - switch.toggle: relay_right
+      - delay: 1s
+  - id: toggle_left
+    mode: single
+    then:
+      - switch.toggle: relay_left
+      - delay: 1s
+
+output:
+  - platform: gpio
+    id: status_light
+    pin: GPIO4
+    inverted: true
+
+# Light on when connected, blinking while Wi-Fi is down
+interval:
+  - interval: 1s
+    then:
+      - output.turn_on: status_light
+      - if:
+          condition:
+            not:
+              wifi.connected:
+          then:
+            - delay: 200ms
+            - output.turn_off: status_light
+
+wifi:
+  ap:
