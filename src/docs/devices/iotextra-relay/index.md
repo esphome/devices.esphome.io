@@ -14,8 +14,9 @@ project-url: https://makethingshappy.io/products/iotextra-relay
 
 IoTextra Relay is an 8-channel relay module: four ordinary SPST relays and four latching (bistable) relays. An ordinary
 relay drops out when power fails. A latching relay switches with a short pulse and holds its position without coil
-power, so a reboot or a power failure does not move the contacts. Use the latching channels where a power failure must
-not switch anything (valves, bypass, enable and interlock signals) and the SPST channels where the load must turn off.
+power, so a power failure by itself does not move the contacts. At boot the configuration restores the saved state; the
+notes below list the cases when the contacts can move. Use the latching channels for loads that should keep their
+position (valves, bypass, enable signals) and the SPST channels where the load must turn off.
 
 - 4 SPST relays RS1-RS4, Panasonic APAN3105 or Hongfa HF49FD, 5 A at 250 VAC / 30 VDC, over GPIO (AP0-AP3 on the HOST
   connector)
@@ -94,9 +95,11 @@ The other carriers have their own files, linked in the table above.
 
 ## Notes
 
-- Latching relays: the module has no readback of the contacts. ESPHome saves the state to flash within 1 s after a change
-  (`flash_write_interval: 1s`) and at boot sends a pulse in the saved direction, so the contacts do not move. If power
-  fails within that second, the relay goes to the last saved position at boot.
+- Latching relays: the module has no readback of the contacts. ESPHome saves the state to flash within 1 s after a
+  change (`flash_write_interval: 1s`) and at boot sends a pulse in the saved direction. If the saved state matches the
+  relay, the contacts do not move. They can move at boot in two cases: power failed before the last change was saved
+  (the relay returns to the previous saved position), or there is no saved state, for example at the first start or
+  after the flash was erased (the relay switches off).
 - The SPST relays start in the off state (`restore_mode: ALWAYS_OFF`).
 - Keep the nSLEEP switch before the latching relays in the configuration: the drivers must be enabled before the first
   pulse.
