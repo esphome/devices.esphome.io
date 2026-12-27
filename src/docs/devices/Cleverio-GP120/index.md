@@ -14,6 +14,10 @@ The Cleverio GP120 is an IP44 outdoor smart plug sold by [Kjell & Company](https
 It is a Tuya device based on the BK7231N chip, with one relay, a button and a status LED. The Tuya configuration
 stored on the tested unit lists no power metering.
 
+![Cleverio GP120](cleverio-gp120-1.jpg "Cleverio GP120")
+
+![Label with item number 52191](cleverio-gp120-2.jpg "Label with item number 52191")
+
 ## GPIO Pinout
 
 | Pin | Function              |
