@@ -13,8 +13,9 @@ project-url: https://makethingshappy.io/products/iotextra-octal3
 ## General Notes
 
 IoTextra Octal3 is an 8-channel module with four isolated digital inputs and four latching (bistable) relays. A latching
-relay switches with a short pulse and holds its position without coil power, so a reboot or a power failure does not
-move the contacts. Use it where a power failure must not switch anything: valves, bypass, enable and interlock signals.
+relay switches with a short pulse and holds its position without coil power, so a power failure by itself does not move
+the contacts. At boot the configuration restores the saved state; the notes below list the cases when the contacts can
+move. Typical loads: valves, bypass and enable signals.
 
 - 4 digital inputs, up to 36 VDC, 3750 Vrms isolation
 - 4 latching DPDT relays (KEMET EC2-5SNU or compatible); one contact group goes to the terminals, the other drives the
@@ -93,9 +94,11 @@ The other carriers have their own files, linked in the table above.
 
 ## Notes
 
-- Relay state: the module has no readback of the contacts. ESPHome saves the state to flash within 1 s after a change
-  (`flash_write_interval: 1s`) and at boot sends a pulse in the saved direction, so the contacts do not move. If power
-  fails within that second, the relay goes to the last saved position at boot.
+- Relay state: the module has no readback of the contacts. ESPHome saves the state to flash within 1 s after a
+  change (`flash_write_interval: 1s`) and at boot sends a pulse in the saved direction. If the saved state matches the
+  relay, the contacts do not move. They can move at boot in two cases: power failed before the last change was saved
+  (the relay returns to the previous saved position), or there is no saved state, for example at the first start or
+  after the flash was erased (the relay switches off).
 - Keep the nSLEEP switch before the relays in the configuration: the drivers must be enabled before the first pulse.
 - Mounting: on IoTsmart 2.xx (V-HOST connector) and on IoTbase carriers, Octal3 3.02 (all SKUs) can be installed only
   with a spacer (Height Extender) or via a cable connection.
