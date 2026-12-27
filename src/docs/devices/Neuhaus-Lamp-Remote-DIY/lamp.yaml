@@ -1,0 +1,22 @@
+# Step 2: the lamp as a light
+neuhaus_remote:  # add "remotes:" to this block in config.yaml
+  remotes:
+    - id: my_remote
+      # MADE-UP CODES: replace address and keys with the lines from learn mode
+      address: "0123456789AB"
+      keys:
+        "ON": "38B4E652E44DA7F2370D9E260E27136550A4A3A6D07F5C0C332F8B123FD2"
+        "OFF": "2B902F8911E81818F8C99D5D5D9831957504D90E945DE2E8F54EE781F636"
+        "PLUS": "D85099095AA300165A67036F9B540D6B8F0BE21124179C3DD9F73817118D"
+        "MINUS": "264AAD6CB6DD210FAF94ACD3CF92C190237CB11F5D108CF25930263970A1"
+        "WARMER": "B5769FA0F1483F95A90D9DF2F130D60FCF04BD93F50AE69514DA8C65B10C"
+        "COLDER": "CCDAEBF990D19838B0D7EC0B3E97818ECB96C4DBADBE172296D5234A4C6B"
+
+light:
+  - platform: neuhaus_remote
+    name: "Lamp"
+    remote: my_remote
+    steps: 14  # key presses from darkest to brightest, count them on your lamp
+    cold_white_color_temperature: 5000 K
+    warm_white_color_temperature: 2200 K
+    restore_mode: RESTORE_DEFAULT_OFF

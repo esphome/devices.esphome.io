@@ -1,0 +1,33 @@
+# Hardware: ESP32-C6-DevKitC-1 and CC2500 radio board S075
+esphome:
+  name: neuhaus-remote
+  friendly_name: Neuhaus remote
+  min_version: 2026.10.0
+
+esp32:
+  variant: esp32c6
+  board: esp32-c6-devkitc-1
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG  # the USB-C port labeled USB, not UART
+
+wifi:
+  ap:
+
+external_components:
+  - source: github://mudz/esphome-neuhaus-remote@v1.0.0
+    components: [neuhaus_remote]
+
+spi:
+  interface: software
+  clk_pin: GPIO20
+  mosi_pin: GPIO21
+  miso_pin: GPIO22
+
+neuhaus_remote:  # without "remotes:" learn mode starts by itself
+  cs_pin: GPIO23
+  pa_en_pin: GPIO18
+  lna_en_pin: GPIO19
