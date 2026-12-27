@@ -1,0 +1,9 @@
+# Partition table of Shelly firmware 2.2.x
+otadata, data, ota, 0x11000, 0x2000,
+nvs, data, nvs, 0x14000, 0xc000,
+app_0, app, ota_0, 0x20000, 0x300000,
+fs_0, data, spiffs, 0x320000, 0xe0000,
+app_1, app, ota_1, 0x400000, 0x300000,
+fs_1, data, spiffs, 0x700000, 0xe0000,
+scratch, data, 0x80, 0x7e0000, 0x10000,
+shelly, data, 0x88, 0x7f0000, 0x10000,
