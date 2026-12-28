@@ -1,7 +1,7 @@
 ---
 title: 4 SPST Relays + 4 Latching DPDT Relays - IoTextra Relay
 date-published: 2026-12-27
-type: misc
+type: relay
 standard: global
 board: esp32, rp2040
 difficulty: 2
@@ -39,15 +39,15 @@ carriers: [MTH-for-ESPHome](https://github.com/makethingshappy/MTH-for-ESPHome).
 
 | Relay version | Carrier | ESPHome configuration |
 | --- | --- | --- |
-| 3.02 | IoTsmart ESP32-S3 1.02 | [iotextra-relay-v3-02-iotsmart-esp32s3-v1-02-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/60c3886db88eab89f8d730c5fb646ae8263202d1/Configs/IoTsmart_ESP32-S3/iotextra-relay-v3-02-iotsmart-esp32s3-v1-02-gpio.yaml) |
-| 3.02 | IoTsmart ESP32-S3 2.01 | [iotextra-relay-v3-02-iotsmart-esp32s3-v2-01-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/60c3886db88eab89f8d730c5fb646ae8263202d1/Configs/IoTsmart_ESP32-S3/iotextra-relay-v3-02-iotsmart-esp32s3-v2-01-gpio.yaml) |
-| 3.02 | IoTsmart XIAO 1.02 + XIAO ESP32-S3 | [iotextra-relay-v3-02-iotsmart-xiao-v1-02-xiao-esp32s3-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/60c3886db88eab89f8d730c5fb646ae8263202d1/Configs/IoTsmart_XIAO_XIAO-ESP32-S3/iotextra-relay-v3-02-iotsmart-xiao-v1-02-xiao-esp32s3-gpio.yaml) |
-| 3.02 | IoTsmart XIAO 2.01 + XIAO ESP32-S3 | [iotextra-relay-v3-02-iotsmart-xiao-v2-01-xiao-esp32s3-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/60c3886db88eab89f8d730c5fb646ae8263202d1/Configs/IoTsmart_XIAO_XIAO-ESP32-S3/iotextra-relay-v3-02-iotsmart-xiao-v2-01-xiao-esp32s3-gpio.yaml) |
-| 3.02 | IoTbase NANO 3.06 + Waveshare ESP32-S3-Nano | [iotextra-relay-v3-02-iotbase-nano-v3-06-ws-esp32s3-nano-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/60c3886db88eab89f8d730c5fb646ae8263202d1/Configs/IoTbase_NANO_Waveshare-ESP32-S3-NANO/iotextra-relay-v3-02-iotbase-nano-v3-06-ws-esp32s3-nano-gpio.yaml) |
-| 3.02 | IoTbase PICO 3.05 + Raspberry Pi Pico W | [iotextra-relay-v3-02-iotbase-pico-v3-05-pico-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/60c3886db88eab89f8d730c5fb646ae8263202d1/Configs/IoTbase_PICO_Raspberry-Pi-Pico-W/iotextra-relay-v3-02-iotbase-pico-v3-05-pico-w-gpio.yaml) |
-| 3.02 | IoTbase PICO 3.06 + Raspberry Pi Pico W | [iotextra-relay-v3-02-iotbase-pico-v3-06-pico-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/60c3886db88eab89f8d730c5fb646ae8263202d1/Configs/IoTbase_PICO_Raspberry-Pi-Pico-W/iotextra-relay-v3-02-iotbase-pico-v3-06-pico-w-gpio.yaml) |
-| 3.02 | IoTbase PICO 3.05 + Raspberry Pi Pico 2 W | [iotextra-relay-v3-02-iotbase-pico-v3-05-pico2-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/60c3886db88eab89f8d730c5fb646ae8263202d1/Configs/IoTbase_PICO_Raspberry-Pi-Pico-2-W/iotextra-relay-v3-02-iotbase-pico-v3-05-pico2-w-gpio.yaml) |
-| 3.02 | IoTbase PICO 3.06 + Raspberry Pi Pico 2 W | [iotextra-relay-v3-02-iotbase-pico-v3-06-pico2-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/60c3886db88eab89f8d730c5fb646ae8263202d1/Configs/IoTbase_PICO_Raspberry-Pi-Pico-2-W/iotextra-relay-v3-02-iotbase-pico-v3-06-pico2-w-gpio.yaml) |
+| 3.02 | IoTsmart ESP32-S3 1.02 | [iotextra-relay-v3-02-iotsmart-esp32s3-v1-02-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/b943cf962b56dd7b46c657a5cb91dd9a1f3671f2/Configs/IoTsmart_ESP32-S3/iotextra-relay-v3-02-iotsmart-esp32s3-v1-02-gpio.yaml) |
+| 3.02 | IoTsmart ESP32-S3 2.01 | [iotextra-relay-v3-02-iotsmart-esp32s3-v2-01-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/b943cf962b56dd7b46c657a5cb91dd9a1f3671f2/Configs/IoTsmart_ESP32-S3/iotextra-relay-v3-02-iotsmart-esp32s3-v2-01-gpio.yaml) |
+| 3.02 | IoTsmart XIAO 1.02 + XIAO ESP32-S3 | [iotextra-relay-v3-02-iotsmart-xiao-v1-02-xiao-esp32s3-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/b943cf962b56dd7b46c657a5cb91dd9a1f3671f2/Configs/IoTsmart_XIAO_XIAO-ESP32-S3/iotextra-relay-v3-02-iotsmart-xiao-v1-02-xiao-esp32s3-gpio.yaml) |
+| 3.02 | IoTsmart XIAO 2.01 + XIAO ESP32-S3 | [iotextra-relay-v3-02-iotsmart-xiao-v2-01-xiao-esp32s3-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/b943cf962b56dd7b46c657a5cb91dd9a1f3671f2/Configs/IoTsmart_XIAO_XIAO-ESP32-S3/iotextra-relay-v3-02-iotsmart-xiao-v2-01-xiao-esp32s3-gpio.yaml) |
+| 3.02 | IoTbase NANO 3.06 + Waveshare ESP32-S3-Nano | [iotextra-relay-v3-02-iotbase-nano-v3-06-ws-esp32s3-nano-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/b943cf962b56dd7b46c657a5cb91dd9a1f3671f2/Configs/IoTbase_NANO_Waveshare-ESP32-S3-NANO/iotextra-relay-v3-02-iotbase-nano-v3-06-ws-esp32s3-nano-gpio.yaml) |
+| 3.02 | IoTbase PICO 3.05 + Raspberry Pi Pico W | [iotextra-relay-v3-02-iotbase-pico-v3-05-pico-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/b943cf962b56dd7b46c657a5cb91dd9a1f3671f2/Configs/IoTbase_PICO_Raspberry-Pi-Pico-W/iotextra-relay-v3-02-iotbase-pico-v3-05-pico-w-gpio.yaml) |
+| 3.02 | IoTbase PICO 3.06 + Raspberry Pi Pico W | [iotextra-relay-v3-02-iotbase-pico-v3-06-pico-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/b943cf962b56dd7b46c657a5cb91dd9a1f3671f2/Configs/IoTbase_PICO_Raspberry-Pi-Pico-W/iotextra-relay-v3-02-iotbase-pico-v3-06-pico-w-gpio.yaml) |
+| 3.02 | IoTbase PICO 3.05 + Raspberry Pi Pico 2 W | [iotextra-relay-v3-02-iotbase-pico-v3-05-pico2-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/b943cf962b56dd7b46c657a5cb91dd9a1f3671f2/Configs/IoTbase_PICO_Raspberry-Pi-Pico-2-W/iotextra-relay-v3-02-iotbase-pico-v3-05-pico2-w-gpio.yaml) |
+| 3.02 | IoTbase PICO 3.06 + Raspberry Pi Pico 2 W | [iotextra-relay-v3-02-iotbase-pico-v3-06-pico2-w-gpio.yaml](https://github.com/makethingshappy/MTH-for-ESPHome/blob/b943cf962b56dd7b46c657a5cb91dd9a1f3671f2/Configs/IoTbase_PICO_Raspberry-Pi-Pico-2-W/iotextra-relay-v3-02-iotbase-pico-v3-06-pico2-w-gpio.yaml) |
 
 ## GPIO and I2C
 
@@ -87,7 +87,7 @@ relay expander and the relays. Add your own `wifi`, `api` and `ota` settings.
 ```
 
 The full configuration (Wi-Fi, API, OTA, web server) is [on
-GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/60c3886db88eab89f8d730c5fb646ae8263202d1/Configs/IoTsmart_ESP32-S3/iotextra-relay-v3-02-iotsmart-esp32s3-v1-02-gpio.yaml);
+GitHub](https://github.com/makethingshappy/MTH-for-ESPHome/blob/b943cf962b56dd7b46c657a5cb91dd9a1f3671f2/Configs/IoTsmart_ESP32-S3/iotextra-relay-v3-02-iotsmart-esp32s3-v1-02-gpio.yaml);
 it reads the Wi-Fi credentials from your `secrets.yaml`.
 The other carriers have their own files, linked in the table above.
 
