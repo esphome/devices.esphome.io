@@ -1,0 +1,39 @@
+esphome:
+  name: qiachip-ceiling-fan
+
+bk72xx:
+  board: cb2s
+
+# The serial port connects to the second chip, so logging must stay off it.
+logger:
+  baud_rate: 0
+
+wifi:
+  ap:
+
+uart:
+  rx_pin: RX1
+  tx_pin: TX1
+  baud_rate: 9600
+
+tuya:
+
+fan:
+  - platform: tuya
+    name: "Fan"
+    switch_datapoint: 1
+    speed_datapoint: 3
+    speed_count: 3
+    # The default turns the fan off each time the Wi-Fi chip restarts.
+    restore_mode: NO_RESTORE
+
+light:
+  - platform: tuya
+    name: "Light"
+    switch_datapoint: 9
+    restore_mode: RESTORE_DEFAULT_ON
+
+sensor:
+  - platform: tuya
+    name: "Countdown"
+    sensor_datapoint: 7
