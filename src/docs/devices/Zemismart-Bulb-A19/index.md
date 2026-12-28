@@ -20,3 +20,10 @@ works with Tuya-convert to flash to ESPHome.
 
 ```yaml file=config.yaml
 ```
+
+## Complete Configuration
+
+A complete configuration with Home Assistant API, OTA updates and diagnostic entities:
+
+```yaml file=advanced.yaml
+```

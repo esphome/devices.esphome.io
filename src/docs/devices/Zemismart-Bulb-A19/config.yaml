@@ -7,21 +7,8 @@ esphome:
 esp8266:
   board: esp01_1m
 
-wifi:
-
 # Enable logging
 logger:
-
-api:
-
-ota:
-  - platform: esphome
-
-switch:
-  - platform: shutdown
-    name: "${dev_name}_shutdown"
-  - platform: restart
-    name: "${dev_name}_restart"
 
 my9231:
   data_pin: GPIO13
@@ -53,15 +40,3 @@ light:
     green: output_green
     blue: output_blue
     white: output_white
-
-sensor:
-  - platform: wifi_signal
-    name: "${dev_name}_wifi_signal"
-    update_interval: 30s
-  - platform: uptime
-    name: "${dev_name}_uptime"
-    update_interval: 120s
-
-text_sensor:
-  - platform: version
-    name: "${dev_name}_version"
