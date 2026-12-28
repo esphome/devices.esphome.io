@@ -1,0 +1,38 @@
+esphome:
+  includes:
+    - <esp_partition.h>
+  on_boot:
+    # after the UART (1000), before bl0942 derives its power and energy scales (600)
+    priority: 700
+    then:
+      - lambda: |-
+          const auto *part = esp_partition_find_first(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, "shelly");
+          uint8_t buf[512];
+          size_t len = 0;
+          if (part != nullptr && esp_partition_read(part, 0x1000, buf, sizeof(buf)) == ESP_OK) {
+            while (len < sizeof(buf) && buf[len] != 0xFF && buf[len] != 0)
+              len++;
+          }
+          bool ok = len > 0 && json::parse_json(buf, len, [](JsonObject root) -> bool {
+            JsonObject s = root["factory"]["calib"]["scales0"];
+            float v = s["voltage_scale"] | 0.0f, i = s["current_scale"] | 0.0f, p = s["apower_scale"] | 0.0f;
+            if (v <= 0 || i <= 0 || p <= 0)
+              return false;
+            id(meter).set_voltage_reference(1e11f / v);
+            id(meter).set_current_reference(1e11f / i);
+            id(meter).set_power_reference(1e11f / p);
+            return true;
+          });
+          if (!ok)
+            ESP_LOGW("calibration", "No factory calibration found, using ESPHome's defaults");
+
+esp32:
+  partitions: partitions.csv
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_PARTITION_TABLE_OFFSET: "0x10000"
+    advanced:
+      enable_ota_rollback: false
+
+json:
