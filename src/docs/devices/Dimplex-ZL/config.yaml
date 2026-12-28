@@ -132,7 +132,6 @@ sensor:
     value_type: U_WORD
     unit_of_measurement: "rpm"
     accuracy_decimals: 0
-    device_class: speed
     state_class: measurement
     entity_category: diagnostic
 
@@ -145,7 +144,6 @@ sensor:
     value_type: U_WORD
     unit_of_measurement: "rpm"
     accuracy_decimals: 0
-    device_class: speed
     state_class: measurement
     entity_category: diagnostic
 
