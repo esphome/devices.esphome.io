@@ -1,0 +1,369 @@
+esphome:
+  name: dimplex-zl
+  friendly_name: Dimplex ZL Central Ventilation Unit
+
+esp8266:
+  board: d1_mini
+
+# The ESP8266 has a single hardware UART, shared between the (optional) USB console and the Modbus wires:
+# logging on UART0 must stay disabled so log output cannot disturb the bus. Logs go over the network.
+logger:
+  baud_rate: 0
+
+# Fallback hotspot so a freshly flashed device can be provisioned; add your Wi-Fi credentials in your own
+# config (and with them captive_portal:, api: and ota: as usual).
+wifi:
+  ap: {}
+
+status_led:
+  pin: GPIO15  # red LED on the Witty Cloud module; D8 on a D1 Mini
+
+substitutions:
+  temperature_multiplier: "0.1"  # holding registers store °C x 10: 247 -> 24.7 °C
+
+# Modbus on the unit's STM8S208 UART header; values must match the unit's service menu (factory defaults).
+uart:
+  id: uart_modbus
+  # Hardware UART0 pins; logging must stay disabled (see logger above).
+  tx_pin: GPIO1
+  rx_pin: GPIO3
+  baud_rate: 9600
+  data_bits: 8
+  parity: NONE
+  stop_bits: 1
+  # Uncomment to log raw Modbus traffic, useful for debugging:
+  # debug:
+  #   direction: BOTH
+  #   dummy_receiver: false
+
+modbus:
+  id: modbus1
+  uart_id: uart_modbus
+  role: client
+
+modbus_controller:
+  - id: modbus_device
+    # The Modbus address of the ventilation unit; must match its service menu.
+    address: 100
+    modbus_id: modbus1
+    update_interval: 10s
+    setup_priority: -10
+
+# Per the Dimplex manual, "Off" and "Auto" may not be selectable depending on the unit's configuration.
+select:
+  - platform: modbus_controller
+    id: operating_mode
+    name: Operating Mode
+    icon: mdi:fan-auto
+    address: 1
+    value_type: U_WORD
+    # Publish the selected value immediately on write; polling still confirms the actual state.
+    optimistic: true
+    optionsmap:
+      "Off": 0
+      "Auto": 1
+      "Level 1": 2
+      "Level 2": 3
+      "Level 3": 4
+
+sensor:
+  - platform: modbus_controller
+    id: outside_temperature
+    name: Outside Temperature
+    icon: mdi:sun-thermometer
+    address: 2
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    device_class: temperature
+    state_class: measurement
+    filters:
+      - multiply: ${temperature_multiplier}
+
+  - platform: modbus_controller
+    id: supply_temperature
+    name: Supply Temperature
+    icon: mdi:thermometer-chevron-up
+    address: 3
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    device_class: temperature
+    state_class: measurement
+    filters:
+      - multiply: ${temperature_multiplier}
+
+  - platform: modbus_controller
+    id: extract_temperature
+    name: Extract Temperature
+    icon: mdi:thermometer-chevron-down
+    address: 4
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    device_class: temperature
+    state_class: measurement
+    filters:
+      - multiply: ${temperature_multiplier}
+
+  - platform: modbus_controller
+    id: exhaust_temperature
+    name: Exhaust Temperature
+    icon: mdi:thermometer
+    address: 5
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    device_class: temperature
+    state_class: measurement
+    filters:
+      - multiply: ${temperature_multiplier}
+
+  - platform: modbus_controller
+    id: intake_fan_speed
+    name: Outside/Supply Fan Speed
+    icon: mdi:fan-chevron-up
+    address: 6
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 0
+    device_class: speed
+    state_class: measurement
+    entity_category: diagnostic
+
+  - platform: modbus_controller
+    id: exhaust_fan_speed
+    name: Extract/Exhaust Fan Speed
+    icon: mdi:fan-chevron-down
+    address: 7
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 0
+    device_class: speed
+    state_class: measurement
+    entity_category: diagnostic
+
+binary_sensor:
+  # Status coils documented in the Dimplex Modbus manual. The fault codes below ship disabled by default so
+  # the Home Assistant UI stays clean - enable the ones you want.
+  - platform: modbus_controller
+    id: status_external_off
+    name: Externally Turned Off
+    icon: mdi:power-plug-off
+    address: 60
+    register_type: coil
+    device_class: safety
+    entity_category: diagnostic
+
+  - platform: modbus_controller
+    id: status_frost_protection
+    name: Frost Protection Active
+    icon: mdi:snowflake-alert
+    address: 61
+    register_type: coil
+    device_class: safety
+    entity_category: diagnostic
+
+  - platform: modbus_controller
+    id: status_filter_maintenance
+    name: Filter Maintenance Required
+    icon: mdi:air-filter
+    address: 62
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+
+  - platform: modbus_controller
+    id: status_exhaust_gt_supply
+    name: "Exhaust > Supply Flow"
+    icon: mdi:scale-unbalanced
+    address: 63
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+
+  - platform: modbus_controller
+    id: status_device_configuration
+    name: "E00: Device Configuration Error"
+    icon: mdi:cog-outline
+    address: 20
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_air_balance
+    name: "E01: Air Balance Error"
+    icon: mdi:scale-unbalanced
+    address: 21
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_internal_fault
+    name: "E03: Internal Fault"
+    icon: mdi:chip
+    address: 22
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_external_overload
+    name: "E05: External Overload"
+    icon: mdi:flash-alert
+    address: 24
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_balance_error
+    name: "E09: Balance Error"
+    icon: mdi:scale-unbalanced
+    address: 28
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_vent1_start
+    name: "E11: Ventilator 1 Does Not Start"
+    icon: mdi:fan-remove
+    address: 30
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_vent2_start
+    name: "E12: Ventilator 2 Does Not Start"
+    icon: mdi:fan-remove
+    address: 31
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_vent1_high
+    name: "E13: Ventilator 1 High RPM"
+    icon: mdi:fan-chevron-up
+    address: 32
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_vent2_high
+    name: "E14: Ventilator 2 High RPM"
+    icon: mdi:fan-chevron-up
+    address: 33
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_vent1_low
+    name: "E15: Ventilator 1 Low RPM"
+    icon: mdi:fan-chevron-down
+    address: 34
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_vent2_low
+    name: "E16: Ventilator 2 Low RPM"
+    icon: mdi:fan-chevron-down
+    address: 35
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_vent1_stop
+    name: "E17: Ventilator 1 Fault Stop"
+    icon: mdi:fan-off
+    address: 36
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_vent2_stop
+    name: "E18: Ventilator 2 Fault Stop"
+    icon: mdi:fan-off
+    address: 37
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_sensor1_fault
+    name: "E21: Fault Outside Temperature Sensor"
+    icon: mdi:thermometer-alert
+    address: 40
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_sensor2_fault
+    name: "E22: Fault Supply Temperature Sensor"
+    icon: mdi:thermometer-alert
+    address: 41
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_sensor3_fault
+    name: "E23: Fault Extract Temperature Sensor"
+    icon: mdi:thermometer-alert
+    address: 42
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_sensor4_fault
+    name: "E24: Fault Exhaust Temperature Sensor"
+    icon: mdi:thermometer-alert
+    address: 43
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: status_bypass_start
+    name: "E31: Bypass Does Not Operate"
+    icon: mdi:valve-closed
+    address: 50
+    register_type: coil
+    device_class: problem
+    entity_category: diagnostic
+    disabled_by_default: true

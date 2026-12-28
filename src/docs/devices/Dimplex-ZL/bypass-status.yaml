@@ -1,0 +1,31 @@
+# Add-on: bypass damper status. Merge onto config.yaml with
+# `packages: { bypass-status: !include bypass-status.yaml }` or copy the entries into your config.
+sensor:
+  # Holding register 10 reports the bypass damper position. The value ranges were determined by observation;
+  # the sensor stays internal: it only feeds the text sensor below.
+  - platform: modbus_controller
+    id: bypass_status_raw
+    icon: mdi:valve
+    address: 10
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    internal: true
+    on_value:
+      then:
+        - text_sensor.template.publish:
+            id: bypass_status
+            state: !lambda |-
+              if (x == 0) return std::string{"Undefined"};
+              if (x >= 1 && x <= 3) return std::string{"Closing"};
+              if (x == 4) return std::string{"Closed"};
+              if (x >= 5 && x <= 7) return std::string{"Opening"};
+              if (x == 8) return std::string{"Open"};
+              return std::string{"Unknown"};
+
+text_sensor:
+  - platform: template
+    id: bypass_status
+    name: Status Bypass Damper
+    icon: mdi:valve
+    entity_category: diagnostic
