@@ -62,9 +62,12 @@ The radio needs an [external component](https://github.com/mudz/esphome-neuhaus-
 ## Step 1: Learn your remote
 
 Add these buttons and install the configuration over the USB-C port labeled **USB**. Learn mode starts by itself. Hold
-each key of the original remote for 2 seconds, 1 to 2 m from the antenna, and write down the order. Then press
-**Learn finish**. The log shows the address and the key codes of your remote. Copy them, they are lost
-when the ESP32 restarts.
+each key of the original remote for 2 seconds, 1 to 2 m from the antenna. Release it and wait until the log shows
+`KEY_n learned` before you press the next key, and write down the order. If it was not received
+clearly, the log says so: hold the same key again.
+
+After the last key is learned, press **Learn finish**. The log shows the address and the key codes of your remote. Copy
+them, they are lost when the ESP32 restarts.
 
 ```yaml file=learn.yaml
 ```
@@ -78,6 +81,9 @@ give the keys their names and set `steps` for your lamp.
 
 ```yaml file=lamp.yaml
 ```
+
+After installing, set the light once to 100 % brightness and once to the warmest color. The lamp and Home Assistant then
+agree, because the ends of the range are the only positions the transmitter can be sure of.
 
 The [project page](https://github.com/mudz/esphome-neuhaus-remote) has detailed instructions, more options such as color
 keys and night light, the files for the case and a description of the radio protocol.
