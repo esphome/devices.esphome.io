@@ -15,7 +15,7 @@ Model reference: EU3S
 - Maxus Brio Head 16A Power Monitoring Plug (BRIO-W-HEAD16)
 - iQtech SmartLife Power Monitoring Plug (WS020)
 
-Manufacturer: Awow
+Manufacturer: [Awow](https://www.awow-tech.com/)
 
 ## GPIO Pinout
 
@@ -31,9 +31,4 @@ Manufacturer: Awow
 ## Basic Config
 
 ```yaml file=config.yaml
-```
-
-## Full Configuration
-
-```yaml file=full.yaml
 ```
