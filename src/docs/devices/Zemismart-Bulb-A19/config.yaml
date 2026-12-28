@@ -15,6 +15,7 @@ logger:
 api:
 
 ota:
+  - platform: esphome
 
 switch:
   - platform: shutdown
