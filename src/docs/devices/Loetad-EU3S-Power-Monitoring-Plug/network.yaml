@@ -1,0 +1,18 @@
+# Add these sections to the basic configuration before flashing.
+wifi:
+  # Uncomment the next two lines and enter your Wi-Fi credentials.
+  # ssid: "Your Wi-Fi network"
+  # password: "Your Wi-Fi password"
+
+  # Enable a fallback hotspot if the Wi-Fi connection fails
+  ap:
+
+# Allow Wi-Fi setup through the fallback hotspot
+captive_portal:
+
+# Enable Home Assistant API
+api:
+
+# Enable over-the-air updates
+ota:
+  - platform: esphome

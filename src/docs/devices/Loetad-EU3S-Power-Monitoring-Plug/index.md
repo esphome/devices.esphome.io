@@ -33,6 +33,22 @@ Manufacturer: Loetad
 ```yaml file=config.yaml
 ```
 
+## Network and Remote Access
+
+The basic configuration only defines the hardware. Before flashing, add the following sections to it and enter your
+own Wi-Fi network name and password. The device uses DHCP to get an IP address. If Wi-Fi is not configured or the
+connection fails, connect to the fallback hotspot and use the captive portal to set up Wi-Fi.
+Home Assistant connects through the [native API](https://esphome.io/components/api/), which is required for the
+Home Assistant time component in the advanced configuration. The
+[OTA component](https://esphome.io/components/ota/) enables wireless updates.
+
+For additional security, configure [API encryption](https://esphome.io/components/api/) and
+an [OTA password](https://esphome.io/components/ota/esphome/), and protect the
+[fallback hotspot](https://esphome.io/components/wifi/) with a password.
+
+```yaml file=network.yaml
+```
+
 ## Advanced Configuration
 
 Add the following sections to the basic configuration to include diagnostic sensors, daily energy monitoring,
