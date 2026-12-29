@@ -18,6 +18,10 @@ transmits. Hardware details, the decoded object dictionary and bus captures are 
 [project repository](https://github.com/BOFH90/esphome-broetje-btw).
 
 Work on the board only with the appliance disconnected from mains. The refrigerant is R290 (propane).
+X7 is on the low-voltage side of the board (230 V section separated by transformer and optocouplers). The
+SN65HVD230 module is not isolated, so the ESP32 shares GND with the board: power it from its own USB supply
+without protective earth and do not connect it to an earthed PC while it is wired to the bus (flash it first, then
+use OTA). For a permanent installation an isolated transceiver (e.g. ISO1050 or ADM3053) is the safer choice.
 
 ## Wiring
 
