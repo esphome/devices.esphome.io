@@ -1,0 +1,66 @@
+substitutions:
+  name: broetje-btw-lbus
+  friendly_name: Broetje BTW L-BUS
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://BOFH90/esphome-broetje-btw@main
+    components: [broetje_btw]
+
+logger:
+  logs:
+    canbus: ERROR
+
+canbus:
+  - platform: esp32_can
+    id: can_bus
+    rx_pin: GPIO21
+    tx_pin: GPIO22
+    mode: LISTENONLY
+    can_id: 0
+    bit_rate: 1000KBPS
+    rx_queue_len: 128
+
+output:
+  - platform: gpio
+    id: fault_led
+    pin: GPIO2
+
+broetje_btw:
+  canbus_id: can_bus
+  fault_led: fault_led
+
+sensor:
+  - platform: broetje_btw
+    tank_temperature_bottom:
+      name: "Tank temperature bottom"
+    tank_fill_level:
+      name: "Tank fill level"
+    showers:
+      name: "Showers available"
+    dhw_setpoint:
+      name: "DHW setpoint"
+    status_code:
+      name: "Status code"
+    sub_status_code:
+      name: "Sub status code"
+
+text_sensor:
+  - platform: broetje_btw
+    status:
+      name: "Status"
+
+binary_sensor:
+  - platform: broetje_btw
+    can_fault:
+      name: "CAN fault"
+    pv_active:
+      name: "PV input active"
