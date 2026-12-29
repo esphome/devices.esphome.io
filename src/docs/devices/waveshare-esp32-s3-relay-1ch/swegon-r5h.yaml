@@ -3,6 +3,8 @@
 # and the unit answers at address 0x10.
 # Not every register exists on every model; unsupported ones stay unavailable.
 # Register list: https://serviceportal.swegon.com/fi/docs/MB_REG_FI
+# Addresses are Modbus PDU addresses; the Swegon register list numbers them
+# one higher (its 3x6203 is the supply air temperature at address 6202).
 
 modbus_controller:
   - id: swegon
@@ -17,7 +19,7 @@ sensor:
     name: Supply Air Temperature
     address: 6202
     register_type: read
-    value_type: U_WORD
+    value_type: S_WORD  # signed tenths of a degree, e.g. -1 °C = -10
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
@@ -31,7 +33,7 @@ sensor:
     name: Extract Air Temperature
     address: 6203
     register_type: read
-    value_type: U_WORD
+    value_type: S_WORD  # signed tenths of a degree, e.g. -1 °C = -10
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
@@ -45,9 +47,7 @@ sensor:
     name: Supply Fan RPM
     address: 6304
     register_type: read
-    value_type: U_WORD
+    value_type: U_WORD  # raw RPM (register list range 0-5000 1/min)
     unit_of_measurement: "R/min"
     state_class: measurement
     accuracy_decimals: 0
-    filters:
-      - multiply: 10
