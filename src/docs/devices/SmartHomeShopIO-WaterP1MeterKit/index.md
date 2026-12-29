@@ -44,9 +44,12 @@ The Wi-Fi instructions below apply from V1 (1.21), V2 (1.22), V3 (1.21).
    `waterp1meterkit` setup network in a trusted location. The portal closes after five minutes or when Wi-Fi connects.
 2. If the window closes before you save a network, power-cycle the unit to retry. Once configured, it will not open
    a hotspot during a router outage. Use Improv Serial over USB to change saved Wi-Fi settings.
-3. Add the discovered ESPHome device to Home Assistant. The local configuration works without a cloud account.
+3. For first-time pairing over Wi-Fi, add the device to Home Assistant within five minutes of power-on. If Wi-Fi
+   is saved but the pairing window has closed, power-cycle the unit and pair again. This keeps the saved network.
+   The local configuration works without a cloud account.
 4. To customize the firmware, choose **Take Control** in ESPHome Device Builder. Keep your own credentials in the
-   adopted configuration and enable OTA encryption for your own builds.
+   adopted configuration. Use a trusted network during setup and for firmware updates. The factory configuration
+   does not require encrypted uploads. Enable OTA encryption for your own builds.
 
 ## Configurations
 
