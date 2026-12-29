@@ -1,0 +1,48 @@
+esphome:
+  name: waveshare-esp32-s3-relay-1ch
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  flash_mode: qio
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+
+wifi:
+  ap: {}
+
+# On-board PCF85063 RTC
+i2c:
+  sda: GPIO39
+  scl: GPIO38
+  frequency: 100kHz
+
+time:
+  - platform: pcf85063
+    id: rtc_time
+
+# Relay CH1
+switch:
+  - platform: gpio
+    id: relay_1
+    name: Relay
+    pin: GPIO47
+
+# Isolated RS485: TX GPIO17, RX GPIO18, direction control (DE/RE) GPIO21
+uart:
+  - id: rs485_bus
+    tx_pin: GPIO17
+    rx_pin: GPIO18
+    flow_control_pin: GPIO21
+    baud_rate: 38400
+    data_bits: 8
+    parity: NONE
+    stop_bits: 1
+
+modbus:
+  - id: modbus_bus
+    uart_id: rs485_bus
