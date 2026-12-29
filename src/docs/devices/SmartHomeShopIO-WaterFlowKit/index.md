@@ -11,84 +11,66 @@ difficulty: 1
 
 ![WaterFlowKit](waterflowkit-product-shop.png "WaterFlowKit")
 
-## Description
+WaterFlowKit measures the flow rate and total volume on each water line. Each input also has a temperature channel
+for a compatible thermistor. An HDC1080 measures temperature and humidity near the board.
 
-The **WaterFlowKit** is an ESPHome-based water flow monitor for supported pulse-based flow sensors.
-It measures **real-time flow rate**, **total water consumption**, and **water temperature**, and also includes
-onboard **temperature** and **humidity** sensing with the **HDC1080**.
+V1 uses an ESP32 with two flow inputs and Wi-Fi. V2 uses an ESP32-C6 with four inputs and a choice of Wi-Fi or
+W5500 Ethernet firmware. Check the revision printed on your board before selecting a configuration.
 
-It is designed for fully local use with **ESPHome** and **Home Assistant**, with onboarding through
-**captive portal**, **Improv BLE**, or **Improv Serial** where supported, and supports **HTTP OTA** firmware updates.
+## GPIO pinout
 
-### Features
+| Signal | V1 | V2 |
+| --- | --- | --- |
+| Flow pulses, inputs 1 and 2 | GPIO26, GPIO14 | GPIO7, GPIO1 |
+| Flow pulses, inputs 3 and 4 | — | GPIO10, GPIO11 |
+| Temperature ADC, inputs 1 and 2 | GPIO36, GPIO39 | GPIO5, GPIO4 |
+| Temperature ADC, inputs 3 and 4 | — | GPIO6, GPIO0 |
+| HDC1080 SDA, SCL | GPIO21, GPIO22 | GPIO3, GPIO2 |
+| Green and blue LEDs | GPIO16, GPIO4 | GPIO23, GPIO15 |
+| Red LED | GPIO17 | — |
+| Status LED | — | GPIO22 |
+| W5500 clock, MOSI, MISO, CS | — | GPIO20, GPIO18, GPIO19, GPIO21 |
+| W5500 interrupt, reset, active-low power enable | — | GPIO12, GPIO13, GPIO8 |
 
-- Real-time **flow rate** and **total consumption**
-- **Water temperature** monitoring per flow input
-- Built-in **HDC1080** temperature and humidity sensing
-- Support for multiple **YF-series** pulse flow sensors with calibration options
-- **Wi-Fi** and **Ethernet** firmware variants depending on hardware revision
-- **HTTP OTA** firmware update support
-- Fully **local** and **open source**
+## Setup
 
-### Specifications
+Connect the flow sensors to the numbered inputs before applying power. In Home Assistant, choose the sensor model
+for each input. Check the reported volume against a known volume of water before adjusting the calibration.
 
-- MCU:
-  - **V1**: ESP32
-  - **V2**: ESP32-C6
-- Flow inputs:
-  - **V1**: 2
-  - **V2**: 4
-- Connectivity:
-  - **V1**: Wi-Fi
-  - **V2**: Wi-Fi and Ethernet
-- Sensors: **HDC1080** temperature and humidity
-- Firmware: **ESPHome**
+The Wi-Fi instructions below apply from V1 (1.15), V2 (2.15.1).
 
-## Variants
+1. For a new or factory-reset device, set up Wi-Fi with Improv over Bluetooth or USB. You can also use the open
+   `waterflowkit` setup network in a trusted location. The portal closes after five minutes or when Wi-Fi connects.
+2. If the window closes before you save a network, power-cycle the unit to retry. Once configured, it will not open
+   a hotspot during a router outage. Use Improv Serial over USB to change saved Wi-Fi settings.
+3. Add the discovered ESPHome device to Home Assistant. The local configuration works without a cloud account.
+4. To customize the firmware, choose **Take Control** in ESPHome Device Builder. Keep your own credentials in the
+   adopted configuration and enable OTA encryption for your own builds.
 
-- **WaterFlowKit V1 WiFi** — ESP32 based hardware with 2 flow inputs
-- **WaterFlowKit V2 WiFi** — ESP32-C6 based hardware with 4 flow inputs
-- **WaterFlowKit V2 Ethernet** — ESP32-C6 based hardware with wired Ethernet support
+## Configurations
 
-## Supported Flow Sensors
+The links below point to the local firmware. Use the file for the hardware revision printed on the device.
 
-- **YF-B1 / YF-B7**
-- **YF-B5 / YF-B6**
-- **YF-B10**
-- **YF-DN40-S**
-- **YF-DN50-S**
-
-## Quickstart
-
-1. Connect power and wire the flow sensors.
-2. Flash the desired firmware with the web flasher or ESPHome.
-3. Onboard the device using the fallback hotspot, **Improv BLE**, or **Improv Serial** where supported.
-4. Adopt the device in **Home Assistant** / **ESPHome**.
-5. Select the connected flow sensor type and calibrate if needed.
-
-Please check our [full documentation and Quick Start Guide](https://smarthomeshop.io/quick-start-waterflowkit)
-and the [product page](https://smarthomeshop.io/waterflowkit) for supported flow sensor details.
-
-## V1 Configuration
+### V1 Wi-Fi
 
 ```yaml url=https://github.com/smarthomeshop/waterflowkit/blob/main/waterflowkit-v1/waterflowkit-wifi.yaml
 ```
 
-## V2 Configuration
+### V2 Wi-Fi
 
 ```yaml url=https://github.com/smarthomeshop/waterflowkit/blob/main/waterflowkit-v2/waterflowkit-wifi.yaml
 ```
 
-## Links
+### V2 Ethernet
 
-- [Shop](https://smarthomeshop.io/waterflowkit)
-- [GitHub](https://github.com/smarthomeshop/waterflowkit)
-- [Firmware](https://smarthomeshop.io/en/firmware)
-- [Quick Start Guide](https://smarthomeshop.io/quick-start-waterflowkit)
-- [Discord](https://smarthomeshop.io/discord)
+```yaml url=https://github.com/smarthomeshop/waterflowkit/blob/main/waterflowkit-v2/waterflowkit-ethernet.yaml
+```
 
-## Product Images
+## Resources
 
-| Product view                                | In the box                                  |
-| ------------------------------------------- | ------------------------------------------- |
-| ![Product view](waterflowkit-product-shop.png) | ![In the box](waterflowkit-whatsinthebox-shop.png) |
+- [Installation guide](https://smarthomeshop.io/quick-start-waterflowkit)
+- [Product information](https://smarthomeshop.io/waterflowkit)
+- [Firmware source](https://github.com/smarthomeshop/waterflowkit)
+- [Web installer](https://smarthomeshop.io/en/firmware)
+
+![WaterFlowKit contents](waterflowkit-whatsinthebox-shop.png "WaterFlowKit contents")
