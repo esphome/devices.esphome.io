@@ -9,80 +9,84 @@ made-for-esphome: true
 difficulty: 1
 ---
 
-![WaterP1MeterKit](waterp1meterkit-v3-product-shop.png "WaterP1MeterKit")
+![WaterP1MeterKit V3](waterp1meterkit-v3-product-shop.png "WaterP1MeterKit V3")
 
-## Description
+WaterP1MeterKit reads DSMR telegrams from a smart electricity meter and counts pulses from a separate water
+sensor. The same ESPHome device reports electricity, water and, when available in the telegrams, gas consumption.
+An HDC1080 measures the local temperature and humidity.
 
-The **WaterP1MeterKit** combines **DSMR P1 smart meter reading** and **water meter pulse monitoring**
-in a single ESPHome-based device for **Home Assistant**.
-It can monitor **energy**, **gas**, and **water** from one kit, and the latest **V3** hardware adds a
-**detachable water sensor**, **PoE support**, and an **expansion port** for an optional leak or door sensor.
+This page covers ESP32 revisions V1, V2 and V3. All three have separate Wi-Fi and Ethernet builds. V3 adds a
+detachable water sensor and a digital input for a leak or door sensor.
 
-It is designed for fully local use with **ESPHome** and **Home Assistant**, with onboarding through
-**captive portal**, **Improv BLE**, or **Improv Serial**, and supports **HTTP OTA** firmware updates.
+## GPIO pinout
 
-### Features
+| Signal | V1 | V2 | V3 |
+| --- | --- | --- | --- |
+| P1 receive | GPIO33 | GPIO16 | GPIO16 |
+| P1 data request | GPIO12 | GPIO12 | GPIO12 |
+| Water pulse input | GPIO32 | GPIO32 | GPIO32 |
+| Expansion input | — | — | GPIO2 |
+| HDC1080 SDA, SCL | GPIO15, GPIO4 | GPIO15, GPIO4 | GPIO15, GPIO4 |
+| Green, red and blue LEDs | GPIO13, GPIO5, GPIO14 | GPIO13, GPIO5, GPIO14 | GPIO13, GPIO5, GPIO14 |
+| Ethernet MDC, MDIO | GPIO23, GPIO18 | GPIO23, GPIO18 | GPIO23, GPIO18 |
+| Ethernet clock | GPIO17 | GPIO17 | GPIO17 |
+| Ethernet power | GPIO16 | GPIO33 | GPIO33 |
 
-- Combined **P1 smart meter** and **water meter** monitoring in one device
-- Reads **electricity**, **gas**, and **water** usage locally in Home Assistant
-- Built-in **HDC1080** temperature and humidity sensing
-- **Wi-Fi** and **Ethernet** firmware variants depending on hardware revision
-- **PoE** support on **V2** and **V3**
-- Optional **expansion port** on **V3** for a water leak sensor or door sensor
-- Fully **local**, **open source**, and maintained in the **WaterP1MeterKit** GitHub repo
+## Setup
 
-### Specifications
+Connect the RJ12 cable to the smart meter's P1 port. Align the water sensor with the rotating indicator on the
+water meter. Use the [meter compatibility guide](https://waterp1meterkit.nl/en) to check placement for your model.
+After setup, open a tap and verify that the reported water volume increases.
 
-- MCU: **ESP32**
-- Smart meter interface: **DSMR P1**
-- Smart meter compatibility: **DSMR 2.2 - 5.0**
-- Water meter input: pulse sensor with included water meter holder
-- Connectivity:
-  - **V1**: Wi-Fi and Ethernet
-  - **V2**: Wi-Fi, Ethernet, and PoE
-  - **V3**: Wi-Fi, Ethernet, and PoE
-- Sensors: **HDC1080** temperature and humidity
-- Firmware: **ESPHome**
+The Wi-Fi instructions below apply from V1 (1.21), V2 (1.22), V3 (1.21).
 
-## Variants
+1. For a new or factory-reset device, set up Wi-Fi with Improv over Bluetooth or USB. You can also use the open
+   `waterp1meterkit` setup network in a trusted location. The portal closes after five minutes or when Wi-Fi connects.
+2. If the window closes before you save a network, power-cycle the unit to retry. Once configured, it will not open
+   a hotspot during a router outage. Use Improv Serial over USB to change saved Wi-Fi settings.
+3. Add the discovered ESPHome device to Home Assistant. The local configuration works without a cloud account.
+4. To customize the firmware, choose **Take Control** in ESPHome Device Builder. Keep your own credentials in the
+   adopted configuration and enable OTA encryption for your own builds.
 
-- **WaterP1MeterKit V1 WiFi** — original ESP32 hardware with combined P1 and water monitoring
-- **WaterP1MeterKit V1 Ethernet** — original ESP32 hardware with wired Ethernet
-- **WaterP1MeterKit V2 WiFi** — ESP32 hardware with PoE-capable design
-- **WaterP1MeterKit V2 Ethernet** — ESP32 hardware with Ethernet and PoE support
-- **WaterP1MeterKit V3 WiFi** — latest ESP32 hardware with detachable water sensor and expansion port
-- **WaterP1MeterKit V3 Ethernet** — latest ESP32 hardware with Ethernet, PoE, and expansion support
+## Configurations
 
-## Compatibility
+The links below point to the local firmware. Use the file for the hardware revision printed on the device.
 
-- **DSMR smart meters**: compatible with DSMR **2.2 - 5.0**
-- **Water meters**: compatible with many common analog water meters from brands such as
-  **Actaris**, **Elster**, **Honeywell**, **Itron**, and **Sensus**
+### V1 Wi-Fi
 
-Please check the [official compatibility overview](https://waterp1meterkit.nl/en) for supported
-meter photos and model names.
+```yaml url=https://github.com/smarthomeshop/waterp1meterkit/blob/main/waterp1meterkit-v1/waterp1meterkit-wifi.yaml
+```
 
-## Quickstart
+### V1 Ethernet
 
-1. Connect the kit to the **P1 port** of the smart meter and mount the water sensor on the water meter.
-2. Power the device using **USB-C**, or use **PoE** on supported hardware.
-3. Flash or keep the default **WiFi** build and onboard via the fallback hotspot, **Improv BLE**, or **Improv Serial**.
-4. Adopt the device in **Home Assistant** / **ESPHome**.
-5. If preferred, switch later to the **Ethernet** firmware directly from the device update entity.
+```yaml url=https://github.com/smarthomeshop/waterp1meterkit/blob/main/waterp1meterkit-v1/waterp1meterkit-ethernet.yaml
+```
 
-Please check our [full documentation and Quick Start Guide](https://smarthomeshop.io/quick-start-waterp1meterkit)
-and the [product page](https://waterp1meterkit.nl/en) for supported meter details and installation guidance.
+### V2 Wi-Fi
 
-## Links
+```yaml url=https://github.com/smarthomeshop/waterp1meterkit/blob/main/waterp1meterkit-v2/waterp1meterkit-wifi.yaml
+```
 
-- [Product Page](https://waterp1meterkit.nl/en)
-- [GitHub](https://github.com/smarthomeshop/waterp1meterkit)
-- [Firmware](https://smarthomeshop.io/en/firmware)
-- [Quick Start Guide](https://smarthomeshop.io/quick-start-waterp1meterkit)
-- [Discord](https://smarthomeshop.io/discord)
+### V2 Ethernet
 
-## Product Images
+```yaml url=https://github.com/smarthomeshop/waterp1meterkit/blob/main/waterp1meterkit-v2/waterp1meterkit-ethernet.yaml
+```
 
-| Product view | In the box |
-| ------------ | ---------- |
-| ![Product view](waterp1meterkit-v3-product-shop.png) | ![In the box](waterp1meterkit-v3-inthebox-shop.png) |
+### V3 Wi-Fi
+
+```yaml url=https://github.com/smarthomeshop/waterp1meterkit/blob/main/waterp1meterkit-v3/waterp1meterkit-wifi.yaml
+```
+
+### V3 Ethernet
+
+```yaml url=https://github.com/smarthomeshop/waterp1meterkit/blob/main/waterp1meterkit-v3/waterp1meterkit-ethernet.yaml
+```
+
+## Resources
+
+- [Installation guide](https://smarthomeshop.io/quick-start-waterp1meterkit)
+- [Product information](https://waterp1meterkit.nl/en)
+- [Firmware source](https://github.com/smarthomeshop/waterp1meterkit)
+- [Web installer](https://smarthomeshop.io/en/firmware)
+
+![WaterP1MeterKit V3 contents](waterp1meterkit-v3-inthebox-shop.png "WaterP1MeterKit V3 contents")
