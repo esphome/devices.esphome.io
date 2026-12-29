@@ -67,19 +67,33 @@ A step-by-step guide with photos of this revision is available in the
 
 ### Internal pinout
 
-| Pin    | Function                 |
-| ------ | ------------------------ |
-| GPIO5  | Status LED               |
-| GPIO16 | RTTTL Buzzer             |
-| GPIO34 | Feed button              |
-| GPIO27 | Feeder motor sensor      |
-| GPIO14 | Food optical sensor      |
-| GPIO19 | Feeder motor control\*   |
-| GPIO33 | Feeder sensors control\* |
-| GPIO18 | Feed forward control\*   |
-| GPIO17 | Reverse feed control\*   |
+| Pin           | Function                                                       |
+| ------------- | -------------------------------------------------------------- |
+| GPIO0         | Wi-Fi button (held at power-up: bootloader)                    |
+| GPIO4 / 15    | I2C clock / data for the PCF8563 clock chip (0x51)             |
+| GPIO5         | Status LED                                                     |
+| GPIO14        | Outlet optical sensor, high when something covers the outlet   |
+| GPIO16        | RTTTL Buzzer                                                   |
+| GPIO17        | Motor driver input, reverse                                    |
+| GPIO18        | Motor driver input, forward                                    |
+| GPIO19        | Motor driver enable (nSleep)                                   |
+| GPIO21        | High when running on batteries                                 |
+| GPIO27        | Rotation sensor, low when the outlet is closed (once per turn) |
+| GPIO32        | Motor current shunt                                            |
+| GPIO33        | Power for the sensors                                          |
+| GPIO34        | Feed button                                                    |
+| GPIO36        | Battery voltage, 147/47 divider                                |
+| GPIO39        | Supply voltage, 147/47 divider                                 |
 
-\* _purpose of some of these pins is unclear_
+With both motor driver inputs high, the motor brakes. The clock, battery, voltage and current pins were documented by
+[Triskae](https://github.com/Triskae/esphome-petkit-element-solo). The supply voltage, motor current and "on battery"
+readings were checked on two Revision B units.
+
+### Restarts when the motor starts
+
+If the feeder restarts now and then when a feed starts, try another 5V power adapter first. On one unit the board lost
+power at motor start while the supply voltage looked normal. The fault stayed with the adapter when two feeders were
+swapped, and stopped with another adapter.
 
 ## Config
 
@@ -115,21 +129,35 @@ An automation can be configured to listen to the event and notify users about lo
 ```yaml file=scheduled-feeding.yaml
 ```
 
-### Alternative: esphome-petkit-solo
+### Scheduled meals with motor protection
 
-[esphome-petkit-solo](https://github.com/Oinq/esphome-petkit-solo) is another full configuration, published as a
-remote package with a factory image. It stores four scheduled meals on the ESP32, stops the motor on the rotation
-sensor with per-pulse and overall timeouts, and reports the result of each feed (`ok`, `no_food_detected`,
-`motor_timeout`).
+This configuration stores four meals on the feeder, each with its own time, portions and on/off switch. They keep
+running when Home Assistant or the network is down. It is version 0.3.0 of
+[esphome-petkit-solo](https://github.com/Oinq/esphome-petkit-solo), which also has a factory image, a test for the
+motor logic and Home Assistant alert examples.
 
-```yaml inline
-packages:
-  petkit_solo: github://Oinq/esphome-petkit-solo/petkit-solo.yaml@v0.2.0
+- The motor stops on the rotation sensor, after 10 seconds without a pulse, or after 90 seconds in total.
+- If the motor current stays too high, the motor stops, turns back once and tries again, twice at most. This can be
+  switched off.
+- `Last feed result` is `ok`, `no_food_detected`, `outlet_blocked`, `motor_timeout`, `cancelled`, `interrupted` (the
+  feeder restarted during the feed) or `refused_power`. `Last fault` gives the cause.
+- Supply and battery voltage, peak motor current, lowest supply voltage of the last feed and last restart reason.
+- A short press of the button feeds the manual portions, or cancels a running feed. Holding it feeds while it is held.
+- Optional and off by default: feeding beep, food low alarm, child lock, and blocking feeds on a power fault.
+
+Tested on two Revision B units: single and scheduled feeds with food, cancelling, a restart during a feed and a covered
+outlet. Normal peak motor current was 109 to 223 mV; the jam threshold is 799 mV. Not tested yet: a real jam (simulated
+only), the button gestures, the clock chip without network, the beeps and battery operation.
+
+Meals are off on a new device: set the times and portions in Home Assistant, then switch them on. Set `timezone` if you
+do not use Home Assistant.
+
+```yaml file=scheduled-meals.yaml
 ```
 
 ## Automation example
 
-The scheduled-feeding example fires Home Assistant events (`esphome.feeder_food_low` and
+The offline scheduling example fires Home Assistant events (`esphome.feeder_food_low` and
 `esphome.feeder_food_dispensed`, see [scheduled-feeding.yaml](scheduled-feeding.yaml)). This excerpt of a Home
 Assistant automation turns the low-food event into a notification; build the rest of the automation to suit your setup.
 

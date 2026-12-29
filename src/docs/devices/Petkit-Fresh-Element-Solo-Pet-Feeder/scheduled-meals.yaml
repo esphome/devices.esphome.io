@@ -1,0 +1,911 @@
+# Full firmware for the Petkit Fresh Element Solo (board D4-2_1_MAIN_PCBA_V1.0): four meals
+# stored on the feeder, motor protection, un-jam and a result for every feed.
+# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.3.0)
+#
+# Safety: test with supervision before relying on it to feed an animal.
+
+substitutions:
+  name: petkit-solo
+  friendly_name: PETKIT Solo
+  timezone: UTC                 # only used until Home Assistant sends its time zone; see README
+  ntp_server_1: 0.pool.ntp.org
+  ntp_server_2: 1.pool.ntp.org
+  ntp_server_3: 2.pool.ntp.org
+  max_portions: "6"           # absolute limit per request
+  pulse_timeout_ms: "10000"   # max time between rotation sensor pulses (measured: ~4.4 s empty, ~5.9 s with food)
+  hard_timeout_ms: "90000"  # absolute limit per feed, un-jam attempts included
+  overcurrent_mv: "799"  # motor current (scaled shunt mV) that counts as a jam
+  max_unjam_attempts: "2"  # direction changes before giving up
+  half_turn_ms: "2500"  # started with the outlet open: a pulse sooner than this only closes it
+  default_manual_portions: "1"
+  meal1_time: "07:00:00"
+  meal2_time: "12:00:00"
+  meal3_time: "17:00:00"
+  meal4_time: "21:00:00"
+  default_meal_portions: "2"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  comment: PETKIT Fresh Element Solo (local ESPHome firmware)
+  project:
+    name: oinq.petkit-solo
+    version: 0.3.0
+  on_boot:
+    - priority: 800
+      then:
+        - output.turn_off: motor_enable
+        - output.turn_off: motor_in_a
+        - output.turn_off: motor_in_b
+    - priority: -100
+      then:
+        - lambda: |-
+            id(food_empty).publish_state(false);
+            // The stock firmware arms the RTC countdown as a 60 min watchdog. Nothing
+            // re-arms it here, so switch it off (reported by lanrat on a V1.3 board).
+            id(rtc_time).write_byte(0x0E, 0x03);
+            id(rtc_time).write_byte(0x01, 0x00);
+            // The RTC may still hold the stock firmware's local time: only trust it
+            // after this firmware has written it once.
+            bool trusted = false;
+            auto rtc_pref = global_preferences->make_preference<bool>(fnv1_hash("petkit_rtc_trusted"));
+            if (rtc_pref.load(&trusted) && trusted) id(rtc_time).read_time();
+            // A feed was running when the power went: say so instead of staying "unknown".
+            int unfinished = 0;
+            auto feed_pref = global_preferences->make_preference<int>(fnv1_hash("petkit_feed_running"));
+            if (feed_pref.load(&unfinished) && unfinished > 0) {
+              ESP_LOGE("feed", "Restarted during a feed of %d portions", unfinished);
+              id(last_result).publish_state("interrupted");
+              id(last_fault).publish_state("restart_during_feed");
+              unfinished = 0;
+              feed_pref.save(&unfinished);
+              global_preferences->sync();
+            }
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+logger:
+  level: DEBUG
+  logs:
+    adc: INFO
+    sensor: INFO
+
+debug:
+
+wifi:
+  ap: {}
+  reboot_timeout: 0s  # meals keep running offline instead of restarting every 15 min
+
+i2c:
+  sda:
+    number: GPIO15
+    ignore_strapping_warning: true
+  scl: GPIO4
+  frequency: 200kHz
+
+api:
+  reboot_timeout: 0s
+  actions:
+    - action: feed
+      variables:
+        portions: int
+      then:
+        - script.execute:
+            id: feed_script
+            requested: !lambda "return portions;"
+            hold: false
+
+time:
+  # Clock chip on the board: keeps the time when the feeder restarts without network.
+  - platform: pcf8563
+    id: rtc_time
+    address: 0x51
+    update_interval: never
+  - platform: sntp
+    id: local_time
+    timezone: ${timezone}
+    servers:
+      - ${ntp_server_1}
+      - ${ntp_server_2}
+      - ${ntp_server_3}
+    on_time_sync:
+      - script.execute: save_time_to_rtc
+    on_time:
+      - seconds: 0
+        minutes: 0
+        hours: 0
+        then:
+          - lambda: |-
+              id(portions_today_count) = 0;
+              id(portions_today).publish_state(0);
+  - platform: homeassistant
+    id: ha_time
+    # No timezone here: Home Assistant (2026.3 or newer) sends its own on every time sync,
+    # so the schedule follows the HA time zone and its daylight saving changes.
+    on_time_sync:
+      - script.execute: save_time_to_rtc
+
+globals:
+  - {id: portions_today_count, type: int}
+  - {id: target_portions, type: int}
+  - {id: portions_done, type: int}
+  - {id: portions_with_food, type: int}
+  - {id: food_pulses, type: int}  # beam edges in the current portion
+  # Motor control. state: 0 idle, 1 running, 2 pause before changing direction, 3 braking
+  - {id: motor_state, type: int, initial_value: "0"}
+  - {id: motor_reverse, type: bool}
+  - {id: reverse_left, type: int}
+  - {id: closing_first, type: bool}  # outlet was open at start: an early first pulse only closes it
+  - {id: hold_feed, type: bool}
+  - {id: hold_released, type: bool}
+  - {id: cancel_requested, type: bool}
+  - {id: beam_was_clear, type: bool}
+  - {id: last_portion_covered, type: bool}
+  - {id: unjam_attempts, type: int}
+  - {id: feed_start_ms, type: uint32_t}
+  - {id: run_start_ms, type: uint32_t}
+  - {id: state_start_ms, type: uint32_t}
+  - {id: last_pulse_ms, type: uint32_t}
+  - {id: overcurrent_ms, type: uint32_t}  # 0 = not over
+  - {id: last_jam_ms, type: uint32_t}  # 0 = none in this feed
+  - {id: peak_current, type: float}
+  - {id: min_supply, type: float}
+  - {id: feed_result, type: int}  # 0 running, 1 ok, 2 cancelled, 3 timeout, 4 jam
+
+script:
+  - id: save_time_to_rtc
+    then:
+      - lambda: |-
+          id(rtc_time).write_time();
+          static bool saved = false;
+          if (saved) return;
+          saved = true;
+          bool trusted = true;
+          auto pref = global_preferences->make_preference<bool>(fnv1_hash("petkit_rtc_trusted"));
+          pref.save(&trusted);
+
+  - id: feed_script
+    mode: single  # one feed at a time; requests during a feed are ignored
+    parameters:
+      requested: int
+      hold: bool  # true: feed while the button is held
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(power_guard).state && (id(power_fault).state || id(low_battery).state);
+          then:
+            - lambda: |-
+                ESP_LOGE("feed", "Feed refused: supply or battery voltage out of range");
+                id(target_portions) = requested;
+                id(portions_done) = 0;
+                id(last_fault).publish_state("power");
+                id(last_result).publish_state("refused_power");
+          else:
+            - lambda: |-
+                id(target_portions) = std::max(1, std::min(requested, ${max_portions}));
+                if (requested != id(target_portions))
+                  ESP_LOGW("feed", "Requested %d portions, limited to %d", requested, id(target_portions));
+                // Remember the feed in flash, so a restart in the middle is reported.
+                int running = id(target_portions);
+                auto pref = global_preferences->make_preference<int>(fnv1_hash("petkit_feed_running"));
+                pref.save(&running);
+                global_preferences->sync();
+            - text_sensor.template.publish:
+                id: last_result
+                state: running
+            - script.execute: before_feed
+            - script.wait: before_feed
+            - if:
+                condition:
+                  switch.is_on: feeding_beep
+                then:
+                  - rtttl.play: "short:d=16,o=6,b=75:b"
+            - lambda: |-
+                uint32_t now = millis();
+                id(portions_done) = 0;
+                id(portions_with_food) = 0;
+                id(food_pulses) = 0;
+                id(hold_feed) = hold;
+                id(hold_released) = hold && !id(manual_feed_button).state;
+                id(cancel_requested) = false;
+                id(beam_was_clear) = false;
+                id(last_portion_covered) = false;
+                id(unjam_attempts) = 0;
+                id(overcurrent_ms) = 0;
+                id(last_jam_ms) = 0;
+                id(peak_current) = 0;
+                id(min_supply) = NAN;
+                id(feed_result) = 0;
+                id(motor_reverse) = false;
+                id(closing_first) = !id(rotation_sensor).state;
+                id(feed_start_ms) = id(run_start_ms) = id(last_pulse_ms) = now;
+                id(motor_state) = 1;
+            - wait_until:
+                condition:
+                  lambda: "return id(motor_state) == 0;"
+            - script.execute: after_feed
+            - lambda: |-
+                std::string r, fault = "none";
+                bool blocked = id(last_portion_covered);
+                switch (id(feed_result)) {
+                  case 1:
+                    if (id(portions_with_food) > 0) r = "ok";
+                    else if (blocked) r = "outlet_blocked";
+                    else r = "no_food_detected";
+                    if (blocked) fault = "outlet_blocked";
+                    break;
+                  case 2:
+                    r = "cancelled";
+                    break;
+                  case 4:
+                    r = "motor_timeout"; // same result name as before, detail in Last fault
+                    fault = "food_jam";
+                    break;
+                  default:
+                    r = "motor_timeout";
+                    fault = id(peak_current) >= 700.0f ? "food_jam" : "rotation_sensor";
+                }
+                if (r != "ok" && r != "cancelled")
+                  ESP_LOGE("feed", "Feed ended with %s (%d/%d portions)", r.c_str(), id(portions_done),
+                           id(target_portions));
+                ESP_LOGI("feed", "Peak current %.0f mV, minimum supply %.2f V, %d un-jam attempts",
+                         id(peak_current), id(min_supply), id(unjam_attempts));
+                id(portions_today_count) += id(portions_done);
+                id(last_portions).publish_state(id(portions_done));
+                id(last_portions_with_food).publish_state(id(portions_with_food));
+                id(portions_today).publish_state(id(portions_today_count));
+                id(last_peak_current).publish_state(id(peak_current));
+                id(last_min_supply).publish_state(id(min_supply));
+                id(last_unjam_attempts).publish_state(id(unjam_attempts));
+                id(last_fault).publish_state(fault);
+                id(last_result).publish_state(r);
+                if (r == "no_food_detected") id(food_empty).publish_state(true);
+                else if (id(portions_with_food) > 0) id(food_empty).publish_state(false);
+                int running = 0;
+                auto pref = global_preferences->make_preference<int>(fnv1_hash("petkit_feed_running"));
+                pref.save(&running);
+                global_preferences->sync();
+      - homeassistant.event:
+          event: esphome.petkit_solo_feed
+          data:
+            device: ${name}
+            result: !lambda "return id(last_result).state;"
+            fault: !lambda "return id(last_fault).state;"
+            portions: !lambda "return to_string(id(portions_done));"
+            requested: !lambda "return to_string(id(target_portions));"
+
+  # Button held for 1.5 s: feed while it is held, up to max_portions.
+  - id: button_hold
+    mode: restart
+    then:
+      - delay: 1500ms
+      - if:
+          condition:
+            lambda: |-
+              return id(manual_feed_button).state && !id(child_lock).state && id(motor_state) == 0;
+          then:
+            - script.execute:
+                id: feed_script
+                requested: ${max_portions}
+                hold: true
+
+  # Hooks for optional packages (e.g. packages/bluetooth-proxy.yaml pauses BLE scanning
+  # while the motor runs). They do nothing by default.
+  - id: before_feed
+    then:
+      - logger.log:
+          level: VERBOSE
+          format: "before_feed"
+  - id: after_feed
+    then:
+      - logger.log:
+          level: VERBOSE
+          format: "after_feed"
+
+  - id: scheduled_feed
+    mode: queued
+    parameters:
+      portions: int
+    then:
+      - script.execute:
+          id: feed_script
+          requested: !lambda "return portions;"
+          hold: false
+      - script.wait: feed_script
+
+output:
+  - id: led_output
+    platform: gpio
+    pin:
+      number: GPIO5
+      ignore_strapping_warning: true
+  # Motor driver: forward 1/0/1, reverse 1/1/0, brake 1/1/1, asleep 0/0/0 (enable/a/b)
+  - platform: gpio
+    id: motor_enable
+    pin: GPIO19
+  - platform: gpio
+    id: motor_in_a
+    pin: GPIO17
+  - platform: gpio
+    id: motor_in_b
+    pin: GPIO18
+  - platform: ledc
+    id: buzzer
+    pin: GPIO16
+
+rtttl:
+  output: buzzer
+
+light:
+  - platform: binary
+    id: status_led
+    name: Status LED
+    output: led_output
+    internal: true
+    effects:
+      - strobe:
+          name: fast_blink
+          colors:
+            - state: true
+              duration: 125ms
+            - state: false
+              duration: 125ms
+
+interval:
+  # Motor control. The only place that drives the motor.
+  - interval: 10ms
+    then:
+      - lambda: |-
+          static bool was_closed = false;
+          static int drive = 0; // 0 asleep, 1 forward, 2 reverse, 3 brake
+          const uint32_t now = millis();
+          const bool closed = id(rotation_sensor).state;
+          bool pulse = closed && !was_closed;
+          was_closed = closed;
+
+          auto set_drive = [&](int d) {
+            if (d == drive) return;
+            drive = d;
+            id(motor_in_a).set_state(d >= 2);
+            id(motor_in_b).set_state(d == 1 || d == 3);
+            id(motor_enable).set_state(d != 0);
+          };
+          auto finish = [&](int result) {
+            id(feed_result) = result;
+            id(motor_state) = 3;
+            id(state_start_ms) = now;
+            set_drive(3);
+          };
+
+          if (id(motor_state) == 0) {
+            set_drive(0);
+            return;
+          }
+          if (id(motor_state) == 3) { // brake for 200 ms, then sleep
+            if (now - id(state_start_ms) >= 200) {
+              set_drive(0);
+              id(motor_state) = 0;
+            }
+            return;
+          }
+          if (now - id(feed_start_ms) > ${hard_timeout_ms}) return finish(3);
+          if (id(motor_state) == 2) { // pause, then run in the direction already chosen
+            if (now - id(state_start_ms) >= 500) {
+              id(run_start_ms) = id(last_pulse_ms) = now;
+              id(overcurrent_ms) = 0;
+              id(motor_state) = 1;
+            }
+            return;
+          }
+
+          set_drive(id(motor_reverse) ? 2 : 1);
+          if (!id(food_sensor).state) id(beam_was_clear) = true;
+
+          // Rotation: one pulse each time the outlet closes. 300 ms against bounce.
+          if (pulse && now - id(run_start_ms) > 300 && (now - id(last_pulse_ms) > 300)) {
+            id(last_pulse_ms) = now;
+            if (id(motor_reverse)) {
+              if (--id(reverse_left) <= 0) {
+                id(motor_reverse) = false;
+                id(motor_state) = 2;
+                id(state_start_ms) = now;
+                set_drive(3);
+                return;
+              }
+            } else if (id(closing_first) && now - id(run_start_ms) < ${half_turn_ms}) {
+              id(closing_first) = false;
+              id(food_pulses) = 0;
+              id(beam_was_clear) = false;
+            } else {
+              id(closing_first) = false;
+              id(portions_done) += 1;
+              if (id(food_pulses) > 0) id(portions_with_food) += 1;
+              id(last_portion_covered) = !id(beam_was_clear);
+              id(food_pulses) = 0;
+              id(beam_was_clear) = false;
+              if (id(portions_done) >= id(target_portions)) return finish(1);
+              if (id(hold_feed) && id(hold_released)) return finish(1);
+            }
+          }
+          // Cancel: only stop with the outlet closed; otherwise finish this turn.
+          if (id(cancel_requested) && closed) return finish(2);
+
+          const float mv = id(motor_current).sample() * 1000.0f * 16.0f / 11.0f;
+          const float volts = id(supply_adc).sample() * 3.12766f;
+          if (std::isnan(id(min_supply)) || volts < id(min_supply)) id(min_supply) = volts;
+          if (now - id(run_start_ms) > 500) { // ignore the start-up peak
+            if (mv > id(peak_current)) id(peak_current) = mv;
+            if (mv <= ${overcurrent_mv} || !id(auto_unjam).state) {
+              id(overcurrent_ms) = 0;
+            } else if (id(overcurrent_ms) == 0) {
+              id(overcurrent_ms) = now;
+            } else if (now - id(overcurrent_ms) > 150) {
+              if (id(unjam_attempts) >= ${max_unjam_attempts}) return finish(4);
+              id(unjam_attempts) += 1;
+              id(motor_reverse) = !id(motor_reverse);
+              // One turn back, two if it jammed again right away. The reverse run ends on a pulse.
+              id(reverse_left) = (id(last_jam_ms) != 0 && now - id(last_jam_ms) < 3000) ? 2 : 1;
+              id(last_jam_ms) = now;
+              if (!id(motor_reverse)) id(closing_first) = !closed;
+              else id(closing_first) = false;
+              ESP_LOGW("feed", "Motor jam (%.0f mV), attempt %d", mv, id(unjam_attempts));
+              id(motor_state) = 2;
+              id(state_start_ms) = now;
+              set_drive(3);
+              return;
+            }
+          }
+          if (now - id(last_pulse_ms) > ${pulse_timeout_ms}) return finish(3);
+
+  # Optional alarm: 5 beeps every 30 s while the last feed found no food.
+  - interval: 30s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(food_low_alarm).state || !id(food_empty).state || id(on_battery).state) return false;
+              auto t = id(local_time).now();
+              if (!t.is_valid()) return false;
+              int from = (int) id(alarm_from).state, to = (int) id(alarm_to).state;
+              return from <= to ? (t.hour >= from && t.hour < to) : (t.hour >= from || t.hour < to);
+          then:
+            - rtttl.play: "low:d=8,o=6,b=60:b,p,b,p,b,p,b,p,b"
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            wifi.connected:
+          then:
+            - light.turn_on:
+                id: status_led
+                effect: None
+          else:
+            - light.turn_on:
+                id: status_led
+                effect: fast_blink
+
+binary_sensor:
+  - platform: gpio
+    id: manual_feed_button
+    pin:
+      number: GPIO34
+      inverted: true
+    internal: true
+    filters:
+      - delayed_on: 50ms
+    on_press:
+      - script.execute: button_hold
+    on_release:
+      - script.stop: button_hold
+      - lambda: "id(hold_released) = true;"
+    # Short press: feeds the manual portions, or cancels the feed that is running.
+    on_click:
+      min_length: 50ms
+      max_length: 1000ms
+      then:
+        - if:
+            condition:
+              lambda: "return id(feed_script).is_running();"
+            then:
+              - lambda: "id(cancel_requested) = true;"
+            else:
+              - if:
+                  condition:
+                    switch.is_off: child_lock
+                  then:
+                    - script.execute:
+                        id: feed_script
+                        requested: !lambda "return (int) id(manual_portions).state;"
+                        hold: false
+
+  - platform: gpio
+    id: rotation_sensor
+    pin:
+      number: GPIO27
+      inverted: true
+    internal: true
+
+  - platform: gpio
+    id: food_sensor
+    pin:
+      number: GPIO14
+    internal: true
+    on_press:
+      - lambda: "id(food_pulses) += 1;"
+
+  - platform: template
+    id: food_empty
+    name: Food possibly empty
+    device_class: problem
+
+  # Something covers the outlet while the motor is stopped: full bowl or stuck food.
+  - platform: template
+    id: outlet_blocked
+    name: Outlet blocked
+    device_class: problem
+    lambda: |-
+      if (id(motor_state) != 0) return {};
+      return id(food_sensor).state;
+    filters:
+      - delayed_on: 2s
+      - delayed_off: 1s
+
+  - platform: gpio
+    id: on_battery
+    name: On battery
+    entity_category: diagnostic
+    pin:
+      number: GPIO21
+
+  - platform: template
+    id: power_fault
+    name: Power fault
+    device_class: problem
+    entity_category: diagnostic
+    lambda: |-
+      float v = id(supply_adc).state;
+      if (std::isnan(v)) return {};
+      return id(on_battery).state ? v > 7.0f : (v < 4.5f || v > 7.0f);
+    filters:
+      - delayed_on: 4s
+  - platform: template
+    id: low_battery
+    name: Low battery
+    device_class: battery
+    entity_category: diagnostic
+    lambda: |-
+      if (!id(on_battery).state) return false;
+      float v = id(battery_voltage).state;
+      if (std::isnan(v)) return {};
+      return v <= 5.499f;
+
+switch:
+  - platform: gpio
+    id: enable_sensors
+    pin: GPIO33
+    restore_mode: ALWAYS_ON
+    internal: true
+
+  - platform: template
+    id: auto_unjam
+    name: Automatic un-jam
+    icon: mdi:rotate-left
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+  - platform: template
+    id: power_guard
+    name: Block feeding on power fault
+    icon: mdi:power-plug-off
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: child_lock
+    name: Child lock
+    icon: mdi:lock
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: feeding_beep
+    name: Feeding beep
+    icon: mdi:volume-high
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: food_low_alarm
+    name: Food low alarm
+    icon: mdi:bell-alert
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+
+  - platform: template
+    id: meal1_enabled
+    name: Meal 1 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: meal2_enabled
+    name: Meal 2 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: meal3_enabled
+    name: Meal 3 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: meal4_enabled
+    name: Meal 4 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+
+number:
+  - platform: template
+    id: alarm_from
+    name: Food alarm from hour
+    min_value: 0
+    max_value: 23
+    step: 1
+    initial_value: 8
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: alarm_to
+    name: Food alarm to hour
+    min_value: 0
+    max_value: 24
+    step: 1
+    initial_value: 21
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: manual_portions
+    name: Manual portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_manual_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal1_portions
+    name: Meal 1 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal2_portions
+    name: Meal 2 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal3_portions
+    name: Meal 3 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal4_portions
+    name: Meal 4 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+
+datetime:
+  - platform: template
+    id: meal1_time_entity
+    name: Meal 1 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal1_time}
+    time_id: local_time
+    entity_category: config
+    on_time:
+      - if:
+          condition:
+            switch.is_on: meal1_enabled
+          then:
+            - script.execute:
+                id: scheduled_feed
+                portions: !lambda "return (int) id(meal1_portions).state;"
+  - platform: template
+    id: meal2_time_entity
+    name: Meal 2 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal2_time}
+    time_id: local_time
+    entity_category: config
+    on_time:
+      - if:
+          condition:
+            switch.is_on: meal2_enabled
+          then:
+            - script.execute:
+                id: scheduled_feed
+                portions: !lambda "return (int) id(meal2_portions).state;"
+  - platform: template
+    id: meal3_time_entity
+    name: Meal 3 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal3_time}
+    time_id: local_time
+    entity_category: config
+    on_time:
+      - if:
+          condition:
+            switch.is_on: meal3_enabled
+          then:
+            - script.execute:
+                id: scheduled_feed
+                portions: !lambda "return (int) id(meal3_portions).state;"
+  - platform: template
+    id: meal4_time_entity
+    name: Meal 4 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal4_time}
+    time_id: local_time
+    entity_category: config
+    on_time:
+      - if:
+          condition:
+            switch.is_on: meal4_enabled
+          then:
+            - script.execute:
+                id: scheduled_feed
+                portions: !lambda "return (int) id(meal4_portions).state;"
+
+button:
+  - platform: template
+    name: Feed now
+    on_press:
+      - script.execute:
+          id: feed_script
+          requested: !lambda "return (int) id(manual_portions).state;"
+          hold: false
+  - platform: template
+    name: Cancel feed
+    icon: mdi:stop
+    on_press:
+      - lambda: "if (id(motor_state) != 0) id(cancel_requested) = true;"
+  - platform: restart
+    name: Restart
+
+text_sensor:
+  - platform: template
+    id: last_result
+    name: Last feed result
+  - platform: template
+    id: last_fault
+    name: Last fault
+    icon: mdi:alert-circle-outline
+    entity_category: diagnostic
+  - platform: debug
+    reset_reason:
+      name: Last restart reason
+      icon: mdi:restart-alert
+  - platform: version
+    name: ESPHome version
+
+sensor:
+  # Motor current: shunt on GPIO32, read by the motor control only.
+  - platform: adc
+    id: motor_current
+    internal: true
+    pin: GPIO32
+    attenuation: 0db
+    samples: 16
+    update_interval: never
+  # Voltages behind a 147/47 divider.
+  - platform: adc
+    id: supply_adc
+    internal: true
+    pin: GPIO39
+    attenuation: 12db
+    samples: 4
+    update_interval: 1s
+    filters:
+      - multiply: 3.12766
+  - platform: copy
+    source_id: supply_adc
+    name: Supply voltage
+    entity_category: diagnostic
+    accuracy_decimals: 2
+    filters:
+      - or:
+          - throttle: 60s
+          - delta: 0.2
+  - platform: adc
+    id: battery_voltage
+    name: Battery voltage
+    pin: GPIO36
+    attenuation: 12db
+    entity_category: diagnostic
+    accuracy_decimals: 2
+    update_interval: 60s
+    filters:
+      - multiply: 3.12766
+      - max:  # ignore dips while the motor runs
+          window_size: 30
+          send_every: 1
+          send_first_at: 1
+  - platform: template
+    id: last_peak_current
+    name: Last feed peak motor current
+    icon: mdi:current-dc
+    unit_of_measurement: mV
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+  - platform: template
+    id: last_min_supply
+    name: Last feed minimum supply voltage
+    device_class: voltage
+    unit_of_measurement: V
+    accuracy_decimals: 2
+    state_class: measurement
+    entity_category: diagnostic
+  - platform: template
+    id: last_unjam_attempts
+    name: Last feed un-jam attempts
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+  - platform: template
+    id: last_portions_with_food
+    name: Last feed portions with food
+    accuracy_decimals: 0
+    state_class: measurement
+  - platform: template
+    id: last_portions
+    name: Last feed portions
+    accuracy_decimals: 0
+    state_class: measurement
+  - platform: template
+    id: portions_today
+    name: Portions today
+    accuracy_decimals: 0
+    state_class: total
+  - platform: wifi_signal
+    name: Wi-Fi signal
+    update_interval: 60s
+  - platform: uptime
+    name: Uptime
