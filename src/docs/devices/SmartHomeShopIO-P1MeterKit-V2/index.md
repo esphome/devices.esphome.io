@@ -11,63 +11,48 @@ difficulty: 1
 
 ![P1MeterKit V2](p1meterkit-opt.png "P1MeterKit V2")
 
-## Description
+P1MeterKit V2 is an ESP32-C3 reader for the P1 port of a DSMR smart meter. It reports energy imported and
+exported, current power, and the per-phase measurements available in the telegram. It also reports gas consumption
+if the meter provides it. An onboard HDC1080 measures temperature and humidity.
 
-The **P1MeterKit V2** is an **ESP32-C3** based **DSMR P1 smart meter reader** for **Home Assistant** and **ESPHome**.
-It reads telegrams from the **P1 port** of compatible smart meters and exposes electricity, gas, and environmental data
-fully locally, with onboarding through **captive portal**, **Improv BLE**, and **Improv Serial**.
+## GPIO pinout
 
-This page documents the **V2** hardware revision only.
+| Signal | ESP32-C3 pin |
+| --- | --- |
+| P1 receive | GPIO3 |
+| P1 data request | GPIO0 |
+| HDC1080 SDA | GPIO5 |
+| HDC1080 SCL | GPIO4 |
+| Status LED | GPIO10 |
+| Green LED | GPIO1 |
 
-### Features
+## Setup
 
-- **ESP32-C3** hardware with **Improv BLE** and **Improv Serial**
-- Reads **electricity** and **gas** data from the **DSMR P1** interface
-- Built-in **temperature** and **humidity** sensing
-- **Wi-Fi** onboarding through captive portal, Bluetooth, or USB
-- **HTTP OTA** update support through ESPHome
-- Fully **local** and **open source**
+Connect the supplied RJ12 cable to the meter's P1 port. Use USB-C power if the meter cannot power the reader
+reliably. After setup, compare the electricity reading in Home Assistant with the meter display.
 
-### Specifications
+The Wi-Fi instructions below apply from V2 (2.14).
 
-- MCU: **ESP32-C3**
-- Smart meter interface: **DSMR P1**
-- Smart meter compatibility: **DSMR 4.0**, **DSMR 5.0**, and **ESMR 5.0**
-- Connectivity: **Wi-Fi 2.4 GHz**
-- Power: **USB-C**, or via supported **DSMR 5.0** P1 power
-- Firmware: **ESPHome**
+1. For a new or factory-reset device, set up Wi-Fi with Improv over Bluetooth or USB. You can also use the open
+   `p1meterkit` setup network in a trusted location. The portal closes after five minutes or when Wi-Fi connects.
+2. If the window closes before you save a network, power-cycle the unit to retry. Once configured, it will not open
+   a hotspot during a router outage. Use Improv Serial over USB to change saved Wi-Fi settings.
+3. Add the discovered ESPHome device to Home Assistant. The local configuration works without a cloud account.
+4. To customize the firmware, choose **Take Control** in ESPHome Device Builder. Keep your own credentials in the
+   adopted configuration and enable OTA encryption for your own builds.
 
-## Sensors
+## Configuration
 
-- **Energy consumed** tariff 1 / 2
-- **Energy produced** tariff 1 / 2
-- **Current power** consumed / produced
-- **Voltage** and **current** per phase
-- **Gas consumed**
-- **Temperature**
-- **Humidity**
-- **Wi-Fi diagnostics**
+The links below point to the local firmware. Use the file for the hardware revision printed on the device.
 
-## Quickstart
+```yaml url=https://github.com/smarthomeshop/p1meterkit/blob/main/p1meterkit-v2/p1meterkit.yaml
+```
 
-1. Connect the kit to the smart meter with the included **RJ12** cable.
-2. Power the device using **USB-C** or, when supported, directly from the **P1 port**.
-3. Onboard the device using the fallback hotspot, **Improv BLE**, or **Improv Serial**.
-4. Adopt the device in **Home Assistant** / **ESPHome**.
+## Resources
 
-Please check our [quick start guide](https://smarthomeshop.io/quick-start-p1meterkit)
-and the [product page](https://p1meterkit.nl/en) for installation details.
+- [Installation guide](https://smarthomeshop.io/quick-start-p1meterkit)
+- [Product information](https://p1meterkit.nl/en)
+- [Firmware source](https://github.com/smarthomeshop/p1meterkit)
+- [Web installer](https://smarthomeshop.io/en/firmware)
 
-## Links
-
-- [Product Page](https://p1meterkit.nl/en)
-- [GitHub](https://github.com/smarthomeshop/p1meterkit)
-- [Firmware](https://smarthomeshop.io/en/firmware)
-- [Quick Start Guide](https://smarthomeshop.io/quick-start-p1meterkit)
-- [Discord](https://smarthomeshop.io/discord)
-
-## Product Images
-
-| Product view | Product photo |
-| ------------ | ------------- |
-| ![Product view](p1meterkit-opt.png) | ![Product photo](p1meterkit-shop.png) |
+![P1MeterKit V2 and cable](p1meterkit-shop.png "P1MeterKit V2 and cable")
