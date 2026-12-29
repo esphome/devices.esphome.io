@@ -1,6 +1,6 @@
 # Full firmware for the Petkit Fresh Element Solo (board D4-2_1_MAIN_PCBA_V1.0): four meals
 # stored on the feeder, motor protection, un-jam and a result for every feed.
-# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.4.0)
+# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.4.1)
 #
 # Safety: test with supervision before relying on it to feed an animal.
 
@@ -32,7 +32,7 @@ esphome:
   comment: PETKIT Fresh Element Solo (local ESPHome firmware)
   project:
     name: oinq.petkit-solo
-    version: 0.4.0
+    version: 0.4.1
   on_boot:
     - priority: 800
       then:
@@ -432,56 +432,57 @@ script:
           pref.save(&zone); // written to flash only when it changes
 
   # A meal of the schedule: may be paused, skipped once, or wait for a covered outlet.
+  # Wait first and decide last: the counters belong to the feed that is running, and the switches
+  # may change during the wait.
   - id: scheduled_feed
     mode: queued
     parameters:
       portions: int
     then:
+      - script.wait: feed_script  # a manual feed may be running: serve the meal after it
       - if:
           condition:
-            lambda: "return id(pause_meals).state || id(skip_next_meal).state;"
+            lambda: |-
+              return id(wait_for_outlet).state && id(outlet_blocked).state && !id(pause_meals).state &&
+                     !id(skip_next_meal).state;
           then:
             - lambda: |-
-                bool paused = id(pause_meals).state;
-                if (!paused) id(skip_next_meal).turn_off();
-                ESP_LOGW("feed", "Meal of %d portions %s", portions,
-                         paused ? "not served: meals are paused" : "skipped");
+                ESP_LOGW("feed", "Outlet covered: the meal waits");
+                id(last_fault).publish_state("outlet_blocked");
+                id(last_result).publish_state("waiting_outlet");
+            - wait_until:
+                condition:
+                  lambda: |-
+                    return !id(outlet_blocked).state || !id(wait_for_outlet).state || id(pause_meals).state ||
+                           id(skip_next_meal).state;
+                timeout: ${outlet_wait}
+      - script.wait: feed_script
+      - if:
+          condition:
+            lambda: |-
+              return id(pause_meals).state || id(skip_next_meal).state ||
+                     (id(wait_for_outlet).state && id(outlet_blocked).state);
+          then:
+            - lambda: |-
+                const char *result = "outlet_blocked";
+                if (id(pause_meals).state) {
+                  result = "paused";
+                } else if (id(skip_next_meal).state) {
+                  result = "skipped";
+                  id(skip_next_meal).turn_off();
+                }
+                ESP_LOGW("feed", "Meal of %d portions not served: %s", portions, result);
                 id(target_portions) = portions;
                 id(portions_done) = 0;
-                id(last_fault).publish_state("none");
-                id(last_result).publish_state(paused ? "paused" : "skipped");
+                id(last_fault).publish_state(strcmp(result, "outlet_blocked") == 0 ? result : "none");
+                id(last_result).publish_state(result);
             - script.execute: send_feed_event
           else:
-            - script.wait: feed_script  # a manual feed may be running: serve the meal after it
-            - if:
-                condition:
-                  lambda: "return id(wait_for_outlet).state && id(outlet_blocked).state;"
-                then:
-                  - lambda: |-
-                      ESP_LOGW("feed", "Outlet covered: the meal waits");
-                      id(last_fault).publish_state("outlet_blocked");
-                      id(last_result).publish_state("waiting_outlet");
-                  - wait_until:
-                      condition:
-                        lambda: "return !id(outlet_blocked).state || !id(wait_for_outlet).state;"
-                      timeout: ${outlet_wait}
-            - if:
-                condition:
-                  lambda: "return id(wait_for_outlet).state && id(outlet_blocked).state;"
-                then:
-                  - lambda: |-
-                      ESP_LOGE("feed", "Outlet still covered: meal of %d portions not served", portions);
-                      id(target_portions) = portions;
-                      id(portions_done) = 0;
-                      id(last_result).publish_state("outlet_blocked");
-                  - script.execute: send_feed_event
-                else:
-                  - script.wait: feed_script
-                  - script.execute:
-                      id: feed_script
-                      requested: !lambda "return portions;"
-                      hold: false
-                  - script.wait: feed_script
+            - script.execute:
+                id: feed_script
+                requested: !lambda "return portions;"
+                hold: false
+            - script.wait: feed_script
 
 output:
   - id: led_output

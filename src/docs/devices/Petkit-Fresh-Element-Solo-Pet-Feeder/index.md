@@ -132,7 +132,7 @@ An automation can be configured to listen to the event and notify users about lo
 ### Scheduled meals with motor protection
 
 This configuration stores four meals on the feeder, each with its own time, portions and on/off switch. They keep
-running when Home Assistant or the network is down. It is version 0.4.0 of
+running when Home Assistant or the network is down. It is version 0.4.1 of
 [esphome-petkit-solo](https://github.com/Oinq/esphome-petkit-solo), which also has a factory image, a web page for use
 without Home Assistant, a test for the motor logic and Home Assistant alert examples.
 
