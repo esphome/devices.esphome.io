@@ -132,22 +132,28 @@ An automation can be configured to listen to the event and notify users about lo
 ### Scheduled meals with motor protection
 
 This configuration stores four meals on the feeder, each with its own time, portions and on/off switch. They keep
-running when Home Assistant or the network is down. It is version 0.3.1 of
-[esphome-petkit-solo](https://github.com/Oinq/esphome-petkit-solo), which also has a factory image, a test for the
-motor logic and Home Assistant alert examples.
+running when Home Assistant or the network is down. It is version 0.4.0 of
+[esphome-petkit-solo](https://github.com/Oinq/esphome-petkit-solo), which also has a factory image, a web page for use
+without Home Assistant, a test for the motor logic and Home Assistant alert examples.
 
 - The motor stops on the rotation sensor, after 10 seconds without a pulse, or after 90 seconds in total.
 - If the motor current stays too high, the motor stops, turns back once and tries again, twice at most. With automatic
   un-jam switched off, the feed ends at once.
 - `Last feed result` is `ok`, `no_food_detected`, `outlet_blocked`, `motor_timeout`, `cancelled`, `interrupted` (the
-  feeder restarted during the feed) or `refused_power`. `Last fault` gives the cause.
+  feeder restarted during the feed), `refused_power`, `skipped` or `paused`. `Last fault` gives the cause.
+- `Skip next meal` skips one meal; `Pause meals` stops them all until it is switched off.
+- If the outlet is covered at meal time, the meal waits up to an hour (`waiting_outlet`). `Bowl not emptied` turns on
+  after an hour.
+- `Last feed time`, `Next meal`, and food per day and month in grams, estimated from `Grams per portion`.
+- Reminders to replace the desiccant and to clean the feeder.
 - Supply and battery voltage, peak motor current, lowest supply voltage of the last feed and last restart reason.
 - A short press of the button feeds the manual portions, or cancels a running feed. Holding it feeds while it is held.
 - Optional and off by default: feeding beep, food low alarm, child lock, and blocking feeds on a power fault.
 
-Tested on two Revision B units: single and scheduled feeds with food, cancelling, a restart during a feed and a covered
-outlet. Normal peak motor current was 109 to 223 mV; the jam threshold is 799 mV. Not tested yet: a real jam (simulated
-only), the button gestures, the clock chip without network, the beeps and battery operation.
+Tested on two Revision B units: single and scheduled feeds with food, skipping, pausing, cancelling, a restart during a
+feed and a covered outlet. Normal peak motor current was 109 to 223 mV; the jam threshold is 799 mV. Not tested yet: a
+real jam (simulated only), a meal waiting for the outlet, the button gestures, the clock chip without network, the beeps
+and battery operation.
 
 Meals are off on a new device: set the times and portions in Home Assistant, then switch them on. The time zone comes
 from Home Assistant and is saved on the feeder. Set `timezone` if you do not use Home Assistant.

@@ -1,6 +1,6 @@
 # Full firmware for the Petkit Fresh Element Solo (board D4-2_1_MAIN_PCBA_V1.0): four meals
 # stored on the feeder, motor protection, un-jam and a result for every feed.
-# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.3.1)
+# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.4.0)
 #
 # Safety: test with supervision before relying on it to feed an animal.
 
@@ -18,6 +18,8 @@ substitutions:
   max_unjam_attempts: "2"  # direction changes before giving up
   half_turn_ms: "2500"  # started with the outlet open: a pulse sooner than this only closes it
   default_manual_portions: "1"
+  grams_per_portion: "10"  # initial value; weigh 10 portions and set yours in Home Assistant
+  outlet_wait: 60min  # how long a meal waits for a covered outlet to clear
   meal1_time: "07:00:00"
   meal2_time: "12:00:00"
   meal3_time: "17:00:00"
@@ -30,7 +32,7 @@ esphome:
   comment: PETKIT Fresh Element Solo (local ESPHome firmware)
   project:
     name: oinq.petkit-solo
-    version: 0.3.1
+    version: 0.4.0
   on_boot:
     - priority: 800
       then:
@@ -55,6 +57,11 @@ esphome:
             bool trusted = false;
             auto rtc_pref = global_preferences->make_preference<bool>(fnv1_hash("petkit_rtc_trusted"));
             if (rtc_pref.load(&trusted) && trusted) id(rtc_time).read_time();
+            // Counters, last feed and maintenance dates.
+            auto stats_pref = global_preferences->make_preference<std::array<uint32_t, 8>>(fnv1_hash("petkit_stats"));
+            stats_pref.load(&id(stats));
+            id(portions_today_count) = id(stats)[2];
+            id(publish_stats).execute();
             // A feed was running when the power went: say so instead of staying "unknown".
             int unfinished = 0;
             auto feed_pref = global_preferences->make_preference<int>(fnv1_hash("petkit_feed_running"));
@@ -123,9 +130,7 @@ time:
         minutes: 0
         hours: 0
         then:
-          - lambda: |-
-              id(portions_today_count) = 0;
-              id(portions_today).publish_state(0);
+          - script.execute: roll_stats
   - platform: homeassistant
     id: ha_time
     # No timezone here: Home Assistant (2026.3 or newer) sends its own on every time sync,
@@ -133,13 +138,14 @@ time:
     # a restart without Home Assistant keeps it.
     on_time_sync:
       - script.execute: save_time_to_rtc
-      - lambda: |-
-          esphome::time::ParsedTimezone zone = esphome::time::get_global_tz();
-          auto pref = global_preferences->make_preference<esphome::time::ParsedTimezone>(fnv1_hash("petkit_time_zone"));
-          pref.save(&zone); // written to flash only when it changes
+      - script.execute: apply_time_zone
+      - script.execute: save_time_zone
 
 globals:
   - {id: portions_today_count, type: int}
+  # Kept in flash: 0 day (yyyymmdd), 1 month (yyyymm), 2 portions today, 3 and 4 decigrams today
+  # and this month, 5 last feed, 6 desiccant replaced, 7 feeder cleaned (5 to 7: UTC timestamps)
+  - {id: stats, type: "std::array<uint32_t, 8>"}
   - {id: target_portions, type: int}
   - {id: portions_done, type: int}
   - {id: portions_with_food, type: int}
@@ -166,8 +172,102 @@ globals:
   - {id: feed_result, type: int}  # 0 running, 1 ok, 2 cancelled, 3 timeout, 4 jam
 
 script:
+  # Starts a new day or month in the counters once the clock is right.
+  - id: roll_stats
+    then:
+      - lambda: |-
+          auto now = id(local_time).now();
+          if (!now.is_valid()) return;
+          auto &st = id(stats);
+          auto before = st;
+          uint32_t month = now.year * 100 + now.month, day = month * 100 + now.day_of_month;
+          if (st[0] != day) {
+            st[0] = day;
+            st[2] = st[3] = 0;
+            id(portions_today_count) = 0;
+          }
+          if (st[1] != month) {
+            st[1] = month;
+            st[4] = 0;
+          }
+          if (st[6] == 0) st[6] = now.timestamp; // first start: count from today
+          if (st[7] == 0) st[7] = now.timestamp;
+          if (st != before) id(save_stats).execute();
+          id(publish_stats).execute();
+
+  - id: save_stats
+    then:
+      - lambda: |-
+          auto pref = global_preferences->make_preference<std::array<uint32_t, 8>>(fnv1_hash("petkit_stats"));
+          pref.save(&id(stats));
+
+  - id: publish_stats
+    then:
+      - lambda: |-
+          auto &st = id(stats);
+          id(portions_today).publish_state(st[2]);
+          id(food_today).publish_state(st[3] / 10.0f);
+          id(food_month).publish_state(st[4] / 10.0f);
+          auto iso = [](uint32_t t) {
+            return ESPTime::from_epoch_utc(t).strftime("%Y-%m-%dT%H:%M:%S+00:00");
+          };
+          if (st[5] != 0) id(last_feed_time).publish_state(iso(st[5]));
+
+          auto now = id(local_time).now();
+          if (!now.is_valid()) return;
+          auto days_left = [&](uint32_t since, float days) {
+            return days - (now.timestamp > (time_t) since ? (now.timestamp - since) / 86400.0f : 0.0f);
+          };
+          bool dry = id(desiccant_days).state > 0, clean = id(cleaning_days).state > 0;
+          float dry_left = days_left(st[6], id(desiccant_days).state);
+          float clean_left = days_left(st[7], id(cleaning_days).state);
+          id(desiccant_left).publish_state(dry ? std::ceil(dry_left) : NAN);
+          id(cleaning_left).publish_state(clean ? std::ceil(clean_left) : NAN);
+          id(desiccant_due).publish_state(dry && dry_left <= 0);
+          id(cleaning_due).publish_state(clean && clean_left <= 0);
+
+          // Next meal: the first one after now, or the second when the next is skipped.
+          struct Meal { bool on; int h, m; };
+          const Meal meals[] = {
+              {id(meal1_enabled).state, id(meal1_time_entity).hour, id(meal1_time_entity).minute},
+              {id(meal2_enabled).state, id(meal2_time_entity).hour, id(meal2_time_entity).minute},
+              {id(meal3_enabled).state, id(meal3_time_entity).hour, id(meal3_time_entity).minute},
+              {id(meal4_enabled).state, id(meal4_time_entity).hour, id(meal4_time_entity).minute},
+          };
+          std::vector<uint32_t> next;
+          for (int day = 0; day < 3; day++) {
+            for (auto &meal : meals) {
+              if (!meal.on) continue;
+              int minutes = meal.h * 60 + meal.m;
+              time_t t = now.timestamp - (now.hour * 3600 + now.minute * 60 + now.second) + day * 86400 + minutes * 60;
+              // Daylight saving may change in between: correct to the wanted local time.
+              auto local = ESPTime::from_epoch_local(t);
+              int off = minutes - (local.hour * 60 + local.minute);
+              if (off > 720) off -= 1440;
+              if (off < -720) off += 1440;
+              t += off * 60;
+              if (t > now.timestamp) next.push_back(t);
+            }
+          }
+          std::sort(next.begin(), next.end());
+          size_t i = id(skip_next_meal).state ? 1 : 0;
+          std::string text = id(pause_meals).state || next.size() <= i ? "" : iso(next[i]);
+          if (!id(next_meal).has_state() || id(next_meal).state != text) id(next_meal).publish_state(text);
+
+  - id: send_feed_event
+    then:
+      - homeassistant.event:
+          event: esphome.petkit_solo_feed
+          data:
+            device: ${name}
+            result: !lambda "return id(last_result).state;"
+            fault: !lambda "return id(last_fault).state;"
+            portions: !lambda "return to_string(id(portions_done));"
+            requested: !lambda "return to_string(id(target_portions));"
+
   - id: save_time_to_rtc
     then:
+      - script.execute: roll_stats
       - lambda: |-
           id(rtc_time).write_time();
           static bool saved = false;
@@ -264,10 +364,19 @@ script:
                            id(target_portions));
                 ESP_LOGI("feed", "Peak current %.0f mV, minimum supply %.2f V, %d un-jam attempts",
                          id(peak_current), id(min_supply), id(unjam_attempts));
+                id(roll_stats).execute();
                 id(portions_today_count) += id(portions_done);
+                auto &st = id(stats);
+                uint32_t food = lroundf(id(portions_with_food) * id(portion_grams).state * 10.0f);
+                st[2] = id(portions_today_count);
+                st[3] += food;
+                st[4] += food;
+                auto t = id(local_time).utcnow();
+                if (t.is_valid() && id(portions_done) > 0) st[5] = t.timestamp;
+                id(save_stats).execute();
                 id(last_portions).publish_state(id(portions_done));
                 id(last_portions_with_food).publish_state(id(portions_with_food));
-                id(portions_today).publish_state(id(portions_today_count));
+                id(publish_stats).execute();
                 id(last_peak_current).publish_state(id(peak_current));
                 id(last_min_supply).publish_state(id(min_supply));
                 id(last_unjam_attempts).publish_state(id(unjam_attempts));
@@ -279,14 +388,7 @@ script:
                 auto pref = global_preferences->make_preference<int>(fnv1_hash("petkit_feed_running"));
                 pref.save(&running);
                 global_preferences->sync();
-      - homeassistant.event:
-          event: esphome.petkit_solo_feed
-          data:
-            device: ${name}
-            result: !lambda "return id(last_result).state;"
-            fault: !lambda "return id(last_fault).state;"
-            portions: !lambda "return to_string(id(portions_done));"
-            requested: !lambda "return to_string(id(target_portions));"
+      - script.execute: send_feed_event
 
   # Button held for 1.5 s: feed while it is held, up to max_portions.
   - id: button_hold
@@ -316,17 +418,70 @@ script:
           level: VERBOSE
           format: "after_feed"
 
+  # Hook for packages/web-page.yaml: a time zone chosen there wins over the one from Home Assistant.
+  - id: apply_time_zone
+    then:
+      - logger.log:
+          level: VERBOSE
+          format: "apply_time_zone"
+  - id: save_time_zone
+    then:
+      - lambda: |-
+          esphome::time::ParsedTimezone zone = esphome::time::get_global_tz();
+          auto pref = global_preferences->make_preference<esphome::time::ParsedTimezone>(fnv1_hash("petkit_time_zone"));
+          pref.save(&zone); // written to flash only when it changes
+
+  # A meal of the schedule: may be paused, skipped once, or wait for a covered outlet.
   - id: scheduled_feed
     mode: queued
     parameters:
       portions: int
     then:
-      - script.wait: feed_script  # a manual feed may be running: serve the meal after it
-      - script.execute:
-          id: feed_script
-          requested: !lambda "return portions;"
-          hold: false
-      - script.wait: feed_script
+      - if:
+          condition:
+            lambda: "return id(pause_meals).state || id(skip_next_meal).state;"
+          then:
+            - lambda: |-
+                bool paused = id(pause_meals).state;
+                if (!paused) id(skip_next_meal).turn_off();
+                ESP_LOGW("feed", "Meal of %d portions %s", portions,
+                         paused ? "not served: meals are paused" : "skipped");
+                id(target_portions) = portions;
+                id(portions_done) = 0;
+                id(last_fault).publish_state("none");
+                id(last_result).publish_state(paused ? "paused" : "skipped");
+            - script.execute: send_feed_event
+          else:
+            - script.wait: feed_script  # a manual feed may be running: serve the meal after it
+            - if:
+                condition:
+                  lambda: "return id(wait_for_outlet).state && id(outlet_blocked).state;"
+                then:
+                  - lambda: |-
+                      ESP_LOGW("feed", "Outlet covered: the meal waits");
+                      id(last_fault).publish_state("outlet_blocked");
+                      id(last_result).publish_state("waiting_outlet");
+                  - wait_until:
+                      condition:
+                        lambda: "return !id(outlet_blocked).state || !id(wait_for_outlet).state;"
+                      timeout: ${outlet_wait}
+            - if:
+                condition:
+                  lambda: "return id(wait_for_outlet).state && id(outlet_blocked).state;"
+                then:
+                  - lambda: |-
+                      ESP_LOGE("feed", "Outlet still covered: meal of %d portions not served", portions);
+                      id(target_portions) = portions;
+                      id(portions_done) = 0;
+                      id(last_result).publish_state("outlet_blocked");
+                  - script.execute: send_feed_event
+                else:
+                  - script.wait: feed_script
+                  - script.execute:
+                      id: feed_script
+                      requested: !lambda "return portions;"
+                      hold: false
+                  - script.wait: feed_script
 
 output:
   - id: led_output
@@ -474,6 +629,10 @@ interval:
           }
           if (now - id(last_pulse_ms) > ${pulse_timeout_ms}) return finish(3);
 
+  - interval: 60s
+    then:
+      - script.execute: roll_stats
+
   # Optional alarm: 5 beeps every 30 s while the last feed found no food.
   - interval: 30s
     then:
@@ -567,6 +726,26 @@ binary_sensor:
       - delayed_on: 2s
       - delayed_off: 1s
 
+  # Still covered an hour later: the cat may not have eaten.
+  - platform: template
+    id: bowl_not_emptied
+    name: Bowl not emptied
+    icon: mdi:bowl-mix
+    device_class: problem
+    lambda: "return id(outlet_blocked).state;"
+    filters:
+      - delayed_on: 60min
+  - platform: template
+    id: desiccant_due
+    name: Desiccant due
+    icon: mdi:air-filter
+    device_class: problem
+  - platform: template
+    id: cleaning_due
+    name: Cleaning due
+    icon: mdi:broom
+    device_class: problem
+
   - platform: gpio
     id: on_battery
     name: On battery
@@ -603,6 +782,33 @@ switch:
     restore_mode: ALWAYS_ON
     internal: true
 
+  - platform: template
+    id: skip_next_meal
+    name: Skip next meal
+    icon: mdi:skip-next
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - script.execute: publish_stats
+    on_turn_off:
+      - script.execute: publish_stats
+  - platform: template
+    id: pause_meals
+    name: Pause meals
+    icon: mdi:pause
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - script.execute: publish_stats
+    on_turn_off:
+      - script.execute: publish_stats
+  - platform: template
+    id: wait_for_outlet
+    name: Wait when the outlet is covered
+    icon: mdi:tray-alert
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
   - platform: template
     id: auto_unjam
     name: Automatic un-jam
@@ -665,6 +871,45 @@ switch:
     entity_category: config
 
 number:
+  - platform: template
+    id: portion_grams
+    name: Grams per portion
+    icon: mdi:weight-gram
+    min_value: 1
+    max_value: 50
+    step: 0.1
+    initial_value: ${grams_per_portion}
+    unit_of_measurement: g
+    mode: box
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: desiccant_days
+    name: Desiccant interval
+    icon: mdi:air-filter
+    min_value: 0
+    max_value: 365
+    step: 1
+    initial_value: 30
+    unit_of_measurement: d
+    mode: box
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: cleaning_days
+    name: Cleaning interval
+    icon: mdi:broom
+    min_value: 0
+    max_value: 365
+    step: 1
+    initial_value: 14
+    unit_of_measurement: d
+    mode: box
+    optimistic: true
+    restore_value: true
+    entity_category: config
   - platform: template
     id: alarm_from
     name: Food alarm from hour
@@ -855,6 +1100,26 @@ button:
     icon: mdi:stop
     on_press:
       - lambda: "if (id(motor_state) != 0) id(cancel_requested) = true;"
+  - platform: template
+    name: Desiccant replaced
+    icon: mdi:air-filter
+    on_press:
+      - lambda: |-
+          auto now = id(local_time).utcnow();
+          if (!now.is_valid()) return;
+          id(stats)[6] = now.timestamp;
+          id(save_stats).execute();
+          id(publish_stats).execute();
+  - platform: template
+    name: Feeder cleaned
+    icon: mdi:broom
+    on_press:
+      - lambda: |-
+          auto now = id(local_time).utcnow();
+          if (!now.is_valid()) return;
+          id(stats)[7] = now.timestamp;
+          id(save_stats).execute();
+          id(publish_stats).execute();
   - platform: restart
     name: Restart
 
@@ -862,6 +1127,16 @@ text_sensor:
   - platform: template
     id: last_result
     name: Last feed result
+  - platform: template
+    id: last_feed_time
+    name: Last feed time
+    icon: mdi:clock-check
+    device_class: timestamp
+  - platform: template
+    id: next_meal
+    name: Next meal
+    icon: mdi:clock-start
+    device_class: timestamp
   - platform: template
     id: last_fault
     name: Last fault
@@ -915,6 +1190,34 @@ sensor:
       - lambda: |-  # ignore dips while the motor runs
           if (id(motor_state) != 0) return {};
           return x;
+  - platform: template
+    id: food_today
+    name: Food today
+    icon: mdi:bowl-mix
+    unit_of_measurement: g
+    accuracy_decimals: 0
+    state_class: total_increasing
+  - platform: template
+    id: food_month
+    name: Food this month
+    icon: mdi:calendar-month
+    unit_of_measurement: g
+    accuracy_decimals: 0
+    state_class: total_increasing
+  - platform: template
+    id: desiccant_left
+    name: Desiccant days left
+    icon: mdi:air-filter
+    unit_of_measurement: d
+    accuracy_decimals: 0
+    entity_category: diagnostic
+  - platform: template
+    id: cleaning_left
+    name: Cleaning days left
+    icon: mdi:broom
+    unit_of_measurement: d
+    accuracy_decimals: 0
+    entity_category: diagnostic
   - platform: template
     id: last_peak_current
     name: Last feed peak motor current
