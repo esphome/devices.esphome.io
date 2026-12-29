@@ -32,3 +32,11 @@ Manufacturer: Loetad
 
 ```yaml file=config.yaml
 ```
+
+## Advanced Configuration
+
+Add the following sections to the basic configuration to include diagnostic sensors, daily energy monitoring,
+and a Wi-Fi disconnection indicator. Merge the `sensor:` entries with the existing ones.
+
+```yaml file=advanced.yaml
+```
