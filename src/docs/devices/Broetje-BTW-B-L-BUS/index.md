@@ -25,6 +25,10 @@ use OTA). For a permanent installation an isolated transceiver (e.g. ISO1050 or 
 
 ## Wiring
 
+![Location and pinout of X7 on the CU-HW-01 board](x7-location.webp "X7 on the CU-HW-01 board")
+
+![Wiring of ESP32, SN65HVD230 and X7](wiring.webp "Wiring")
+
 Remove the 120 Ω termination resistor on the SN65HVD230 module; the bus is already terminated.
 
 | X7 pin (left to right) | Signal | Connect to |
