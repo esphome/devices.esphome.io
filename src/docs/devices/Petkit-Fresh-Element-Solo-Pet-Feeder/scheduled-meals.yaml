@@ -749,7 +749,16 @@ datetime:
     on_time:
       - if:
           condition:
-            switch.is_on: meal1_enabled
+            and:
+              - switch.is_on: meal1_enabled
+              - lambda: |-
+                  // Once per local minute: the hour repeats when daylight saving time ends.
+                  static uint32_t served = 0;
+                  auto t = id(local_time).now();
+                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
+                  if (slot == served) return false;
+                  served = slot;
+                  return true;
           then:
             - script.execute:
                 id: scheduled_feed
@@ -766,7 +775,16 @@ datetime:
     on_time:
       - if:
           condition:
-            switch.is_on: meal2_enabled
+            and:
+              - switch.is_on: meal2_enabled
+              - lambda: |-
+                  // Once per local minute: the hour repeats when daylight saving time ends.
+                  static uint32_t served = 0;
+                  auto t = id(local_time).now();
+                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
+                  if (slot == served) return false;
+                  served = slot;
+                  return true;
           then:
             - script.execute:
                 id: scheduled_feed
@@ -783,7 +801,16 @@ datetime:
     on_time:
       - if:
           condition:
-            switch.is_on: meal3_enabled
+            and:
+              - switch.is_on: meal3_enabled
+              - lambda: |-
+                  // Once per local minute: the hour repeats when daylight saving time ends.
+                  static uint32_t served = 0;
+                  auto t = id(local_time).now();
+                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
+                  if (slot == served) return false;
+                  served = slot;
+                  return true;
           then:
             - script.execute:
                 id: scheduled_feed
@@ -800,7 +827,16 @@ datetime:
     on_time:
       - if:
           condition:
-            switch.is_on: meal4_enabled
+            and:
+              - switch.is_on: meal4_enabled
+              - lambda: |-
+                  // Once per local minute: the hour repeats when daylight saving time ends.
+                  static uint32_t served = 0;
+                  auto t = id(local_time).now();
+                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
+                  if (slot == served) return false;
+                  served = slot;
+                  return true;
           then:
             - script.execute:
                 id: scheduled_feed
