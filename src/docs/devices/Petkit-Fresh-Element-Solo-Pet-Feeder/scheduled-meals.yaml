@@ -1,6 +1,6 @@
 # Full firmware for the Petkit Fresh Element Solo (board D4-2_1_MAIN_PCBA_V1.0): four meals
 # stored on the feeder, motor protection, un-jam and a result for every feed.
-# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.3.0)
+# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.3.1)
 #
 # Safety: test with supervision before relying on it to feed an animal.
 
@@ -30,7 +30,7 @@ esphome:
   comment: PETKIT Fresh Element Solo (local ESPHome firmware)
   project:
     name: oinq.petkit-solo
-    version: 0.3.0
+    version: 0.3.1
   on_boot:
     - priority: 800
       then:
@@ -45,6 +45,11 @@ esphome:
             // re-arms it here, so switch it off (reported by lanrat on a V1.3 board).
             id(rtc_time).write_byte(0x0E, 0x03);
             id(rtc_time).write_byte(0x01, 0x00);
+            // Use the time zone last received from Home Assistant until it sends it again.
+            esphome::time::ParsedTimezone zone{};
+            auto zone_pref =
+                global_preferences->make_preference<esphome::time::ParsedTimezone>(fnv1_hash("petkit_time_zone"));
+            if (zone_pref.load(&zone)) esphome::time::set_global_tz(zone);
             // The RTC may still hold the stock firmware's local time: only trust it
             // after this firmware has written it once.
             bool trusted = false;
@@ -124,9 +129,14 @@ time:
   - platform: homeassistant
     id: ha_time
     # No timezone here: Home Assistant (2026.3 or newer) sends its own on every time sync,
-    # so the schedule follows the HA time zone and its daylight saving changes.
+    # so the schedule follows the HA time zone and its daylight saving changes. It is saved, so
+    # a restart without Home Assistant keeps it.
     on_time_sync:
       - script.execute: save_time_to_rtc
+      - lambda: |-
+          esphome::time::ParsedTimezone zone = esphome::time::get_global_tz();
+          auto pref = global_preferences->make_preference<esphome::time::ParsedTimezone>(fnv1_hash("petkit_time_zone"));
+          pref.save(&zone); // written to flash only when it changes
 
 globals:
   - {id: portions_today_count, type: int}
@@ -311,6 +321,7 @@ script:
     parameters:
       portions: int
     then:
+      - script.wait: feed_script  # a manual feed may be running: serve the meal after it
       - script.execute:
           id: feed_script
           requested: !lambda "return portions;"
@@ -427,6 +438,7 @@ interval:
               id(last_portion_covered) = !id(beam_was_clear);
               id(food_pulses) = 0;
               id(beam_was_clear) = false;
+              if (id(cancel_requested)) return finish(2);
               if (id(portions_done) >= id(target_portions)) return finish(1);
               if (id(hold_feed) && id(hold_released)) return finish(1);
             }
@@ -439,12 +451,13 @@ interval:
           if (std::isnan(id(min_supply)) || volts < id(min_supply)) id(min_supply) = volts;
           if (now - id(run_start_ms) > 500) { // ignore the start-up peak
             if (mv > id(peak_current)) id(peak_current) = mv;
-            if (mv <= ${overcurrent_mv} || !id(auto_unjam).state) {
+            if (mv <= ${overcurrent_mv}) {
               id(overcurrent_ms) = 0;
             } else if (id(overcurrent_ms) == 0) {
               id(overcurrent_ms) = now;
             } else if (now - id(overcurrent_ms) > 150) {
-              if (id(unjam_attempts) >= ${max_unjam_attempts}) return finish(4);
+              // Without automatic un-jam the feed ends here.
+              if (!id(auto_unjam).state || id(unjam_attempts) >= ${max_unjam_attempts}) return finish(4);
               id(unjam_attempts) += 1;
               id(motor_reverse) = !id(motor_reverse);
               // One turn back, two if it jammed again right away. The reverse run ends on a pulse.
@@ -863,10 +876,9 @@ sensor:
     update_interval: 60s
     filters:
       - multiply: 3.12766
-      - max:  # ignore dips while the motor runs
-          window_size: 30
-          send_every: 1
-          send_first_at: 1
+      - lambda: |-  # ignore dips while the motor runs
+          if (id(motor_state) != 0) return {};
+          return x;
   - platform: template
     id: last_peak_current
     name: Last feed peak motor current

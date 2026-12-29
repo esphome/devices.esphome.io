@@ -132,13 +132,13 @@ An automation can be configured to listen to the event and notify users about lo
 ### Scheduled meals with motor protection
 
 This configuration stores four meals on the feeder, each with its own time, portions and on/off switch. They keep
-running when Home Assistant or the network is down. It is version 0.3.0 of
+running when Home Assistant or the network is down. It is version 0.3.1 of
 [esphome-petkit-solo](https://github.com/Oinq/esphome-petkit-solo), which also has a factory image, a test for the
 motor logic and Home Assistant alert examples.
 
 - The motor stops on the rotation sensor, after 10 seconds without a pulse, or after 90 seconds in total.
-- If the motor current stays too high, the motor stops, turns back once and tries again, twice at most. This can be
-  switched off.
+- If the motor current stays too high, the motor stops, turns back once and tries again, twice at most. With automatic
+  un-jam switched off, the feed ends at once.
 - `Last feed result` is `ok`, `no_food_detected`, `outlet_blocked`, `motor_timeout`, `cancelled`, `interrupted` (the
   feeder restarted during the feed) or `refused_power`. `Last fault` gives the cause.
 - Supply and battery voltage, peak motor current, lowest supply voltage of the last feed and last restart reason.
@@ -149,8 +149,8 @@ Tested on two Revision B units: single and scheduled feeds with food, cancelling
 outlet. Normal peak motor current was 109 to 223 mV; the jam threshold is 799 mV. Not tested yet: a real jam (simulated
 only), the button gestures, the clock chip without network, the beeps and battery operation.
 
-Meals are off on a new device: set the times and portions in Home Assistant, then switch them on. Set `timezone` if you
-do not use Home Assistant.
+Meals are off on a new device: set the times and portions in Home Assistant, then switch them on. The time zone comes
+from Home Assistant and is saved on the feeder. Set `timezone` if you do not use Home Assistant.
 
 ```yaml file=scheduled-meals.yaml
 ```

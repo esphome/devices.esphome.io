@@ -5,6 +5,13 @@
 esphome:
   name: petkit-fresh-element-solo
   friendly_name: Petkit Fresh Element Solo
+  on_boot:
+    - priority: -100
+      then:
+        # The stock firmware arms the clock chip as a 60-minute hardware watchdog: switch it off.
+        - lambda: |-
+            id(rtc_time).write_byte(0x0E, 0x03);
+            id(rtc_time).write_byte(0x01, 0x00);
 
 esp32:
   board: esp32dev
