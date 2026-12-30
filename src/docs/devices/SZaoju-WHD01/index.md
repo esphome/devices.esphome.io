@@ -22,10 +22,12 @@ project-url: https://www.szaoju.com/
 ![PCB back annotated](./Tuya-WHD01-pcb-back-annotated.jpg "PCB back annotated")
 ![T1-CHL pinout](./Tuya-WHD01-chip-pinout.jpg "T1-CHL pinout")
 
-Extra reference photos: [chip close-up](./Tuya-WHD01-chip-closeup.jpg),
-[front detail](./Tuya-WHD01-pcb-detail-front.jpg),
-[back detail](./Tuya-WHD01-pcb-detail-back.jpg),
-[relay side](./Tuya-WHD01-relay-side.jpg).
+More reference photos:
+
+![Chip close-up](./Tuya-WHD01-chip-closeup.jpg "Chip close-up")
+![PCB front detail](./Tuya-WHD01-pcb-detail-front.jpg "PCB front detail")
+![PCB back detail](./Tuya-WHD01-pcb-detail-back.jpg "PCB back detail")
+![Relay side](./Tuya-WHD01-relay-side.jpg "Relay side")
 
 ## General Notes
 
