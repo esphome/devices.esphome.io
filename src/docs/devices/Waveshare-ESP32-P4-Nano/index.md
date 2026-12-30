@@ -28,13 +28,13 @@ communication alongside high-performance computing.
 - MIPI 2-lane DSI display interface
 - MIPI 2-lane CSI camera interface with ISP
 - 100M Ethernet (IP101 PHY)
-- USB 2.0 OTG High-Speed
+- USB 2.0 OTG High-Speed on a USB Type-A port
 - SDIO 3.0 TF card slot
 - 28 programmable GPIOs
 - Onboard microphone
 - Speaker header (8Ω 2W)
 - RTC battery support
-- USB Type-C connector
+- USB Type-C connector for power, flashing and logs (CH343 USB to UART)
 
 ## GPIO Pinout
 
@@ -42,8 +42,8 @@ communication alongside high-performance computing.
 
 The board uses the ESP32-C6-MINI module as a coprocessor for Wi-Fi and Bluetooth connectivity via SDIO:
 
-| Function | GPIO |
-|----------|------|
+| Function | GPIO   |
+|----------|--------|
 | Reset    | GPIO54 |
 | CMD      | GPIO19 |
 | CLK      | GPIO18 |
@@ -54,110 +54,97 @@ The board uses the ESP32-C6-MINI module as a coprocessor for Wi-Fi and Bluetooth
 
 ### Ethernet (IP101 PHY)
 
-| Function | GPIO |
-|----------|------|
+| Function | GPIO   |
+|----------|--------|
 | MDC      | GPIO31 |
 | MDIO     | GPIO52 |
 | Power    | GPIO51 |
 | CLK      | GPIO50 |
 
+### Audio (ES8311 Codec)
+
+These pins come from the schematic.
+
+| Function           | GPIO   |
+|--------------------|--------|
+| I2C SDA            | GPIO7  |
+| I2C SCL            | GPIO8  |
+| I2S MCLK           | GPIO13 |
+| I2S BCLK           | GPIO12 |
+| I2S LRCLK          | GPIO10 |
+| I2S DOUT (to DAC)  | GPIO9  |
+| I2S DIN (from ADC) | GPIO11 |
+| Amplifier enable   | GPIO53 |
+
+The I2C bus is also connected to the display and camera connectors.
+
+### microSD Card
+
+These pins come from the schematic.
+
+| Function | GPIO                           |
+|----------|--------------------------------|
+| CLK      | GPIO43                         |
+| CMD      | GPIO44                         |
+| D0       | GPIO39                         |
+| D1       | GPIO40                         |
+| D2       | GPIO41                         |
+| D3       | GPIO42                         |
+| Power    | GPIO45 (low turns the card on) |
+
+The card is powered by the ESP32-P4's internal LDO channel 4.
+
+### Other
+
+| Function    | GPIO                           |
+|-------------|--------------------------------|
+| BOOT button | GPIO35 (also used by Ethernet) |
+| UART0 TX    | GPIO37                         |
+| UART0 RX    | GPIO38                         |
+
 ## Basic Configuration
 
-Minimum configuration required for the Waveshare ESP32-P4-Nano:
+This configuration uses the ESP32-C6 coprocessor for Wi-Fi:
 
-```yaml
-esphome:
-  name: "esp32-p4-nano"
-
-esp32:
-  board: esp32-p4-evboard
-  flash_size: 16MB
-  framework:
-    type: esp-idf
-
-logger:
-  hardware_uart: UART0
-
-api:
-
-ota:
-  platform: esphome
+```yaml file=config.yaml
 ```
 
-## ESP32 Hosted Configuration
-
-ESP32 Hosted ESP32-C6 coprocessor configuration:
-
-```yaml
-esp32_hosted:
-  active_high: true
-  variant: ESP32C6
-  reset_pin: GPIO54
-  cmd_pin: GPIO19
-  clk_pin: GPIO18
-  d0_pin: GPIO14
-  d1_pin: GPIO15
-  d2_pin: GPIO16
-  d3_pin: GPIO17
-```
-
-## Wi-Fi Configuration
-
-The ESP32-C6 coprocessor enables Wi-Fi functionality:
-
-```yaml
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-```
+The boot log shows the chip revision. Boards with a chip before revision 3, such as v1.3, need
+`board: esp32-p4-evboard`. For revision 3 and later, use `board: esp32-p4_r3-evboard`.
 
 ## Bluetooth Proxy Configuration
 
-The ESP32-C6 coprocessor enables Bluetooth proxy functionality:
+The ESP32-C6 coprocessor also provides Bluetooth. Add this to the basic configuration:
 
-```yaml
-esp32_ble_tracker:
-  scan_parameters:
-    interval: 1100ms
-    window: 1100ms
-    active: true
-
-bluetooth_proxy:
-  active: true
-  connection_slots: 3
+```yaml file=bluetooth-proxy.yaml
 ```
 
 ## Ethernet Configuration
 
-Configuration to use the onboard 100M Ethernet with IP101 PHY:
+This configuration uses the onboard 100M Ethernet with the IP101 PHY instead of Wi-Fi:
 
-```yaml
-ethernet:
-  type: IP101
-  mdc_pin: GPIO31
-  mdio_pin: GPIO52
-  power_pin: GPIO51
-  clk:
-    mode: CLK_EXT_IN
-    pin: GPIO50
-  phy_addr: 1
+```yaml file=ethernet.yaml
 ```
+
+## USB Host Configuration
+
+The USB Type-A port is connected directly to the high-speed USB controller of the ESP32-P4 and supplies 5 V to the
+device that is plugged in. There is no jumper to set. Add this to the basic configuration, together with a component
+that uses the device, such as [USB UART](https://esphome.io/components/usb_uart/):
+
+```yaml file=usb-host.yaml
+```
+
+Use a USB cable with data lines. With a charge-only cable the device gets power but is not detected.
 
 ## Coprocessor Firmware Update
 
-The ESP32-C6 coprocessor firmware can be updated over-the-air using the esp32_hosted update platform:
+The firmware of the ESP32-C6 coprocessor can be updated over the air. Add this to the basic configuration:
 
-```yaml
-update:
-  - platform: esp32_hosted
-    name: "C6 Coprocessor Update"
-    path: /path/to/network_adapter.bin
-    sha256: your_sha256_hash_here
+```yaml file=coprocessor-update.yaml
 ```
 
-The firmware binary is embedded into the ESP32-P4's flash at compile time and can be deployed to the
-coprocessor on demand. The component automatically detects the current firmware version and compares it to
-the embedded version. If they differ, an update becomes available in Home Assistant.
+When a newer compatible firmware is available, an update appears in Home Assistant.
 
 ## Links
 

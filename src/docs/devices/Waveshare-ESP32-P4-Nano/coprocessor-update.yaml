@@ -1,0 +1,7 @@
+http_request:
+
+update:
+  - platform: esp32_hosted
+    type: http
+    name: "C6 Coprocessor Update"
+    source: https://esphome.github.io/esp-hosted-firmware/manifest/esp32c6.json
