@@ -20,6 +20,8 @@ This revision ships with a pluggable Wi-Fi daughterboard labeled **`DC2205 V1.0 
 
 ## Flashing (UART)
 
+![OmniBreeze DC2205 V1.0 TCS905-3S PCB](pcb.jpg)
+
 Because the `TCS905-3S` lives on its own **unpluggable 4-pin JST daughterboard (`CN1`)**, disconnect it from the fan's mainboard before flashing — you will **not** need to fight the fan MCU on `TX1`/`RX1`.
 
 With the module facing you and the **PCB antenna on the right** (voltage regulator `AMS1117 3.3` on the left):
