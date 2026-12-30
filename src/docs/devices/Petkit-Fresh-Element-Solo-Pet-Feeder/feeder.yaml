@@ -52,9 +52,6 @@ globals:
     type: int
     restore_value: true
     initial_value: "0"
-  - id: outlet_blocked_latched  # stock BLOCK_DOOR flag
-    type: bool
-    initial_value: "false"
   - id: food_empty  # stock food state "empty", kept across reboots as stock does
     type: bool
     initial_value: "false"
@@ -163,11 +160,9 @@ script:
           id(feed_max_current).publish_state(m.max_current_mv());
           id(feed_unjam_attempts).publish_state(m.attempts());
           if (m.outlet_blocked()) {
-            id(outlet_blocked_latched) = true;
             id(dispatch_feeder_fault_event)->execute("BLOCK_DOOR",
                 "${friendly_name}: the outlet stayed covered, check the bowl.");
           }
-          id(outlet_blocked).publish_state(id(outlet_blocked_latched));
           switch ((feeder::Result) result) {
             case feeder::Result::OK: {
               id(motor_fault).publish_state("None");
@@ -729,7 +724,7 @@ binary_sensor:
     device_class: problem
     icon: mdi:food-drumstick-off
     lambda: return id(food_empty);
-  # Stock idle filter on the outlet IR: covered 2 s sets BLOCK_DOOR, free 1 s clears it.
+  # Stock idle filter on the outlet IR: covered 2 s means blocked, free 1 s means clear.
   - id: outlet_covered_idle
     platform: template
     internal: true
@@ -737,17 +732,16 @@ binary_sensor:
     filters:
       - delayed_on: 2s
       - delayed_off: 1s
-    on_state:
-      then:
-        - lambda: |-
-            if (x && feeder::motor().busy()) return;  // a clear is always applied
-            id(outlet_blocked_latched) = x;
-            id(outlet_blocked).publish_state(x);
+  # Read again whenever the motor is idle, so a change during a feed is never missed.
+  # Falling food covers the beam, so the state is kept as is while feeding.
   - platform: template
     id: outlet_blocked
     name: "Outlet blocked"
     device_class: problem
     icon: mdi:tray-alert
+    lambda: |-
+      if (feeder::motor().busy() || !id(outlet_covered_idle).has_state()) return {};
+      return id(outlet_covered_idle).state;
   # Stock DC_ERR: on DC, input outside 4.5-7.0 V; on battery, input above 7.0 V; for > 4 s.
   - platform: template
     id: dc_fault
