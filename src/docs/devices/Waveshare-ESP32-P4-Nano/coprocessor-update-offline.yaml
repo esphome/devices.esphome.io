@@ -1,3 +1,6 @@
+esp32:
+  watchdog_timeout: 60s
+
 esphome:
   on_boot:
     priority: -100
