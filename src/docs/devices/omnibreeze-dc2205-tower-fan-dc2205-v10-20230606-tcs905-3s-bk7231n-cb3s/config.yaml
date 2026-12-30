@@ -1,0 +1,124 @@
+esphome:
+  name: omnibreeze-dc2205-fan
+  friendly_name: "OmniBreeze DC2205 Tower Fan"
+
+bk72xx:
+  board: cb3s
+
+logger:
+  # Keep UART1 clean for TuyaMCU traffic; stream logs over Wi-Fi/API once adopted.
+  baud_rate: 0
+  level: INFO
+
+uart:
+  id: uart_tuya
+  tx_pin: TX1
+  rx_pin: RX1
+  baud_rate: 9600
+
+globals:
+  - id: display_wanted
+    type: bool
+    restore_value: true
+    initial_value: 'true'
+  - id: last_power_on_ms
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+
+script:
+  - id: reassert_display_off
+    mode: restart
+    then:
+      - delay: 400ms
+      - lambda: |-
+          if (!id(display_wanted)) {
+            ESP_LOGD("fan_display", "Forcing DP 15 (display) OFF after power-on");
+            id(tuya_hub).force_set_boolean_datapoint_value(15, false);
+          }
+
+tuya:
+  id: tuya_hub
+  uart_id: uart_tuya
+  on_datapoint_update:
+    - sensor_datapoint: 1
+      datapoint_type: bool
+      then:
+        - lambda: |-
+            if (x) {
+              id(last_power_on_ms) = millis();
+              if (!id(display_wanted)) {
+                id(reassert_display_off).execute();
+              }
+            }
+
+fan:
+  - platform: tuya
+    name: None
+    icon: mdi:fan
+    switch_datapoint: 1
+    speed_datapoint: 3
+    speed_count: 4
+    oscillation_datapoint: 5
+
+select:
+  - platform: tuya
+    name: "Fan Mode"
+    icon: mdi:fan-auto
+    enum_datapoint: 2
+    options:
+      0: "Normal"
+      1: "Natural"
+      2: "Sleep"
+      3: "Auto"
+  - platform: tuya
+    name: "Fan Sleep Timer"
+    icon: mdi:timer-outline
+    entity_category: config
+    enum_datapoint: 22
+    options:
+      0: "Cancel"
+      1: "1 Hour"
+      2: "2 Hours"
+      3: "3 Hours"
+      4: "4 Hours"
+      5: "5 Hours"
+      6: "6 Hours"
+      7: "7 Hours"
+      8: "8 Hours"
+      9: "9 Hours"
+      10: "10 Hours"
+      11: "11 Hours"
+      12: "12 Hours"
+
+switch:
+  - platform: tuya
+    id: fan_display
+    name: "Fan Display"
+    icon: mdi:television-ambient-light
+    switch_datapoint: 15
+    on_turn_on:
+      - lambda: |-
+          if (millis() - id(last_power_on_ms) > 1500 && !id(display_wanted)) {
+            id(display_wanted) = true;
+          }
+    on_turn_off:
+      - lambda: |-
+          if (id(display_wanted)) {
+            id(display_wanted) = false;
+          }
+  - platform: tuya
+    name: "Fan Beep"
+    icon: mdi:volume-high
+    entity_category: config
+    switch_datapoint: 13
+
+sensor:
+  - platform: tuya
+    name: "Temperature"
+    sensor_datapoint: 21
+    icon: mdi:thermometer
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: "°F"
+    accuracy_decimals: 0
