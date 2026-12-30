@@ -75,7 +75,7 @@ With the module facing you and the **PCB antenna on the right** (voltage regulat
   display stays dark even when controlled via the physical button or remote.
 - **Power-on beep:** The piezo buzzer is driven directly by the fan's MCU. If `DP 13 = OFF` does not silence
   the power-on beep on your unit, the Wi-Fi firmware cannot override it.
-  
+
 ## Basic Config
 
 ```yaml file=config.yaml
