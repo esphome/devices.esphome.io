@@ -1,5 +1,5 @@
 # PETKIT Fresh Element Solo (D4): feeding logic, on top of config.yaml.
-# Follows the stock firmware: loop counting, jam handling, outlet and hopper IR,
+# Follows the stock firmware: loop counting, jam handling, outlet IR, food level,
 # button gestures, LED, beeps and power checks (see docs/).
 
 substitutions:
@@ -25,11 +25,11 @@ logger:
 
 esphome:
   on_boot:
-    priority: -100
-    then:
-      - delay: 1s
-      - pcf8563.read_time:
-          id: rtc_time
+    - priority: -100
+      then:
+        - delay: 1s
+        - pcf8563.read_time:
+            id: rtc_time
 
 wifi:
   reboot_timeout: 0s  # keep feeding offline instead of rebooting every 15 min
@@ -55,6 +55,13 @@ globals:
   - id: outlet_blocked_latched  # stock BLOCK_DOOR flag
     type: bool
     initial_value: "false"
+  - id: food_empty  # stock food state "empty", kept across reboots as stock does
+    type: bool
+    initial_value: "false"
+    restore_value: true
+  - id: feed_requested_scoops  # scoops asked for by the running timed / app feed
+    type: int
+    initial_value: "0"
   # Set by the first Home Assistant or SNTP sync. Until then the RTC may hold the stock
   # firmware's local time, so scheduled feeds wait.
   - id: time_trusted
@@ -94,6 +101,7 @@ script:
             ESP_LOGW("feeder", "Feed of %d scoops refused: motor busy", scoops);
             return;
           }
+          id(feed_requested_scoops) = scoops;
           ESP_LOGI("feeder", "Serving %d scoops (%d loops)", scoops, feeder::motor().target());
           id(play_rtttl)->execute("${beep_short}");
           id(food_sensor_count) = 0;
@@ -169,10 +177,22 @@ script:
                 break;  // BLOCK_DOOR event already sent; the count is not confirmed
               }
               if (n == 0) {
+                // Stock: a finished feed with no food seen sets the food state to "empty".
+                id(food_empty) = true;
                 id(feeder_state).publish_state("No food detected");
                 id(dispatch_feeder_food_low_event)->execute(
-                    "${friendly_name}: the motor turned but no food was seen at the outlet.");
+                    "${friendly_name}: the motor turned but no food was seen at the outlet. Check the hopper.");
                 break;
+              }
+              // Stock: fewer scoops seen than asked for also means "empty", except for a
+              // button feed, which runs while held and has no requested amount.
+              if (!m.hold_mode() && n < id(feed_requested_scoops)) {
+                id(food_empty) = true;
+                id(dispatch_feeder_food_low_event)->execute(
+                    "${friendly_name}: only " + to_string(n) + " of " + to_string(id(feed_requested_scoops)) +
+                    " scoops were seen at the outlet. Check the hopper.");
+              } else {
+                id(food_empty) = false;  // stock: food seen, the food state is back to normal
               }
               id(feeder_state).publish_state("Food dispensed");
               id(dispatch_feeder_food_dispensed_event)->execute(n == 1
@@ -701,12 +721,14 @@ binary_sensor:
         - lambda: |-
             feeder::motor().on_outlet_rise();
             id(food_sensor_count) += 1;
-  - id: !extend food_low
-    on_press:
-      then:
-        - lambda: |-
-            id(feeder_state).publish_state("Food level is low");
-            id(dispatch_feeder_food_low_event)->execute("${friendly_name} food level is low. Check the hopper.");
+  # Stock food state: set by a feed that saw no food at the outlet, cleared by a feed
+  # that did (see handle_feed_result). Refilling alone does not clear it.
+  - platform: template
+    id: food_low
+    name: Food low
+    device_class: problem
+    icon: mdi:food-drumstick-off
+    lambda: return id(food_empty);
   # Stock idle filter on the outlet IR: covered 2 s sets BLOCK_DOOR, free 1 s clears it.
   - id: outlet_covered_idle
     platform: template

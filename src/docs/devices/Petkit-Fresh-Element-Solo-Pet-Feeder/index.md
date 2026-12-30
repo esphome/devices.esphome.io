@@ -58,8 +58,20 @@ Before flashing, read the whole flash so you can go back to the stock firmware. 
 MB; `ALL` reads the whole chip either way:
 
 ```bash
-esptool.py --baud 115200 read_flash 0 ALL petkit-stock-backup.bin
+esptool --baud 115200 --before no-reset read-flash 0 ALL petkit-stock-backup.bin
 ```
+
+### Flashing notes
+
+- With only RX, TX, GND and 3V3 connected, the adapter cannot reset the ESP32. Use `--before no-reset`, and enter boot
+  mode again before each `esptool` command.
+- The 3.3 V output of an FT232RL adapter was enough to power the board while flashing. Keep the feeder's own power
+  supply disconnected while the 3V3 wire is connected.
+- The `flash_size: 4MB` setting below also works on boards with 8 MB.
+- Boards marked `D4-2_1_MAIN_PCBA_V1.0` (Revision B) and `D4-2_MAIN__V1.3_PCBA` have been flashed.
+
+A step-by-step guide with photos of a Revision B board is available in the
+[esphome-petkit-solo](https://github.com/Oinq/esphome-petkit-solo/blob/main/docs/flashing-guide.md) repository.
 
 ### Internal pinout
 
@@ -73,19 +85,24 @@ These roles were confirmed against the stock firmware.
 | GPIO32 | Motor current shunt (ADC1 channel 4, 0 dB)                                  |
 | GPIO27 | Grate switch: low when the grate closes the outlet, once per turn           |
 | GPIO14 | Outlet IR: high when the beam is covered (falling food, full bowl)          |
-| GPIO2  | Hopper IR emitter                                                           |
-| GPIO13 | Hopper IR receiver: high = food low                                         |
+| GPIO2  | Hopper IR emitter, not used on the tested boards                            |
+| GPIO13 | Hopper IR receiver, not driven on the tested boards                         |
 | GPIO33 | Power for the IR sensors and the grate switch                               |
 | GPIO16 | Buzzer (the stock firmware uses 2 kHz)                                      |
 | GPIO5  | Status LED                                                                  |
 | GPIO34 | Feed button (FUNC)                                                          |
 | GPIO0  | Wi-Fi / SET button (also the boot-mode button)                              |
-| GPIO21 | High when running on batteries                                              |
+| GPIO12 | Power source select: low = adapter, high = batteries. Must be low at boot   |
+| GPIO21 | High when running on batteries, or when GPIO12 is high                      |
 | GPIO39 | DC input voltage (147/47 divider)                                           |
 | GPIO36 | Battery voltage (147/47 divider)                                            |
 | GPIO15 | I2C SDA (PCF8563 RTC at 0x51)                                               |
 | GPIO4  | I2C SCL                                                                     |
 | GPIO23 | Motor driver fault line, not used by the stock firmware                     |
+
+GPIO12 is also the flash voltage strapping pin: if it is high at reset, the ESP32 does not boot. The config below leaves
+it alone, so it stays low. In that state, unplugging the adapter restarts the feeder once (measured on a V1.3 board),
+then it runs on the batteries.
 
 Motor H-bridge states (GPIO19 / GPIO17 / GPIO18):
 
@@ -95,6 +112,17 @@ Motor H-bridge states (GPIO19 / GPIO17 / GPIO18):
 | Reverse       | 1      | 1      | 0      |
 | Brake         | 1      | 1      | 1      |
 | Driver asleep | 0      | x      | x      |
+
+### Hourly restarts
+
+The stock firmware uses the countdown timer of the RTC as a 60-minute watchdog. The RTC is backed by a battery, so the
+timer stays armed after flashing, and on some boards (seen on V1.3) it then cuts the power every hour. `config.yaml`
+turns it off at boot.
+
+### Restarts when a feed starts
+
+If the feeder restarts now and then when a feed starts, try another 5V power adapter first. On one unit the board lost
+power at motor start while the supply voltage looked normal, and another adapter fixed it.
 
 ## Hardware configuration
 
@@ -120,8 +148,10 @@ how each behaviour was matched to the stock firmware.
   the motor reverses 1 or 2 turns, up to 5 times, then finishes the missing portions.
   - A timeout is reported as `GRAT_ERR` (the motor turned but nothing was counted) or `BLOCK_FOOD` (food jammed).
   - A covered outlet (full bowl) is reported as `BLOCK_DOOR` (`Outlet blocked`).
-- **Food level:** `Food low` comes from the hopper IR. While it is on, there are 5 beeps every 30 s, within the `Food
-  alarm from hour` / `to hour` window. `Food low alarm` turns this off.
+- **Food level:** `Food low` comes from the feed results, as stock. It turns on when a feed sees no food at the outlet,
+  or fewer scoops than requested, and turns off at the next feed that sees enough food. Refilling alone does not clear
+  it. While it is on, there are 5 beeps every 30 s, within the `Food alarm from hour` / `to hour` window. `Food low
+  alarm` turns this off.
 - **Buttons, as stock:**
   - FUNC: a click cancels a feed; hold it for about 1.5 s to feed while held. `Child lock` disables holding.
   - SET: only beeps.

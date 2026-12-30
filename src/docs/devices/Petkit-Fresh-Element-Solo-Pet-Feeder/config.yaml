@@ -11,6 +11,17 @@ esphome:
   name: ${name}
   friendly_name: ${friendly_name}
   comment: Petkit Fresh Element Solo Pet Feeder
+  on_boot:
+    # The stock firmware uses the RTC countdown as a 60 min watchdog. It stays armed after
+    # flashing, and on some boards (V1.3) it cuts the power every hour. Turn it off.
+    - priority: 500
+      then:
+        - lambda: |-
+            id(rtc_time).write_byte(0x0E, 0x03);  // timer off
+            id(rtc_time).write_byte(0x01, 0x00);  // interrupts off, flags cleared
+        # Refresh the driver's register cache: write_time writes it back, timer included.
+        - pcf8563.read_time:
+            id: rtc_time
 
 esp32:
   variant: esp32
@@ -89,7 +100,7 @@ switch:
     pin: GPIO33
     restore_mode: ALWAYS_ON
     internal: true
-  # Hopper (kibble) IR emitter, kept on as the stock firmware does on DC power.
+  # Hopper (kibble) IR emitter, only used by the stock firmware on one hardware variant.
   - id: kibble_ir_emitter
     platform: gpio
     pin:
@@ -125,20 +136,29 @@ binary_sensor:
     pin:
       number: GPIO27
       inverted: true
+      mode:
+        input: true
+        pullup: true  # stock: pull-up on GPIO13, 14, 26 and 27
   # Outlet IR: high when something covers the beam (food falling, or a full bowl).
   - id: feed_sensor
     platform: gpio
     internal: true
     pin:
       number: GPIO14
-  # Hopper IR receiver: high = food low (a full hopper reads low).
-  - id: food_low
+      mode:
+        input: true
+        pullup: true  # stock: pull-up on GPIO13, 14, 26 and 27
+  # Hopper IR receiver. The stock firmware only polls it on one hardware variant; on the
+  # tested units nothing drives this line (it follows the pull-up), so `Food low` comes
+  # from the feed results instead (feeder.yaml). Kept as an internal input for testing.
+  - id: hopper_ir
     platform: gpio
-    name: Food low
-    device_class: problem
-    icon: mdi:food-drumstick-off
+    internal: true
     pin:
       number: GPIO13
+      mode:
+        input: true
+        pullup: true  # stock: pull-up on GPIO13, 14, 26 and 27
     filters:
       - delayed_on_off: 30ms  # stock: 3 identical reads
   # High = running on batteries.
