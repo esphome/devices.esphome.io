@@ -66,6 +66,7 @@ With the module facing you and the **PCB antenna on the right** (voltage regulat
 | `21` | Integer | Temperature | °F (integer) |
 | `22` | Enum | Sleep Timer | `0`: Cancel, `1`–`12`: `1–12 Hours` |
 | `24` | Bitmask | Fault/Status *(unused)* | `0` |
+
 ## Hardware Quirks
 
 - **Silent power-on display reset:** The fan's MCU turns the physical display back on every time the fan powers
