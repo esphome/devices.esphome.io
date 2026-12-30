@@ -47,12 +47,12 @@ With the module facing you and the **PCB antenna on the right** (voltage regulat
 2. Add the hardware-only `config.yaml` below to an ESPHome Device Builder configuration (which supplies `wifi:`,
    `api:`, and `ota:`), compile for `cb3s` (`bk72xx`), and flash the generated `.uf2` (app-only, leaves the
    bootloader untouched):
-   
+
    ```sh
    ltchiptool flash write firmware.uf2
    ```
 
-4. Power-cycle to verify Wi-Fi/API connectivity, disconnect the UART wires, and reconnect `CN1` to the fan.
+3. Power-cycle to verify Wi-Fi/API connectivity, disconnect the UART wires, and reconnect `CN1` to the fan.
 
 ## Datapoint (DP) Mapping
 
