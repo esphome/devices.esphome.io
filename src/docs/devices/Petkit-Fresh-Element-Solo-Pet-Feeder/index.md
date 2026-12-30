@@ -70,8 +70,10 @@ A step-by-step guide with photos of this revision is available in the
 | Pin           | Function                                                       |
 | ------------- | -------------------------------------------------------------- |
 | GPIO0         | Wi-Fi button (held at power-up: bootloader)                    |
+| GPIO2 / 13    | Hopper IR emitter / receiver, no signal on tested boards       |
 | GPIO4 / 15    | I2C clock / data for the PCF8563 clock chip (0x51)             |
 | GPIO5         | Status LED                                                     |
+| GPIO12        | Power source, high = batteries; high at reset: no boot         |
 | GPIO14        | Outlet optical sensor, high when something covers the outlet   |
 | GPIO16        | RTTTL Buzzer                                                   |
 | GPIO17        | Motor driver input, reverse                                    |
@@ -85,9 +87,17 @@ A step-by-step guide with photos of this revision is available in the
 | GPIO36        | Battery voltage, 147/47 divider                                |
 | GPIO39        | Supply voltage, 147/47 divider                                 |
 
-With both motor driver inputs high, the motor brakes. The clock, battery, voltage and current pins were documented by
-[Triskae](https://github.com/Triskae/esphome-petkit-element-solo). The supply voltage, motor current and "on battery"
+With both motor driver inputs high, the motor brakes. The clock, battery, voltage and current pins, GPIO2, GPIO12 and
+GPIO13 were documented by [Triskae](https://github.com/Triskae/esphome-petkit-element-solo) and lanrat. The supply voltage, motor current and "on battery"
 readings were checked on two Revision B units.
+
+### The clock chip is also a hardware watchdog
+
+The stock firmware arms a 60-minute countdown in the PCF8563 and starts it again every minute. When it ends, the board
+loses power and restarts (found by lanrat, on a board marked `D4-2_MAIN__V1.3_PCBA` that restarted every hour under
+ESPHome). This was confirmed on a Revision B board: armed for 3 minutes, the feeder restarted when the countdown ended.
+`config.yaml` switches it off at start; the scheduled meals configuration below uses it to restart the feeder if the
+firmware hangs.
 
 ### Restarts when the motor starts
 
@@ -131,29 +141,38 @@ An automation can be configured to listen to the event and notify users about lo
 
 ### Scheduled meals with motor protection
 
-This configuration stores four meals on the feeder, each with its own time, portions and on/off switch. They keep
-running when Home Assistant or the network is down. It is version 0.4.1 of
+This configuration stores eight meals on the feeder, each with its own time, portions and on/off switch. They keep
+running when Home Assistant or the network is down. It is version 0.6.0 of
 [esphome-petkit-solo](https://github.com/Oinq/esphome-petkit-solo), which also has a factory image, a web page for use
-without Home Assistant, a test for the motor logic and Home Assistant alert examples.
+without Home Assistant, a Bluetooth proxy package, tests for the motor, schedule and power saving logic, and Home
+Assistant alert examples.
 
 - The motor stops on the rotation sensor, after 10 seconds without a pulse, or after 90 seconds in total.
-- If the motor current stays too high, the motor stops, turns back once and tries again, twice at most. With automatic
-  un-jam switched off, the feed ends at once.
+- If the motor current stays too high, the motor stops, turns back once and tries again: twice by default, up to five
+  times. With automatic un-jam switched off, the feed ends at once.
 - `Last feed result` is `ok`, `no_food_detected`, `outlet_blocked`, `motor_timeout`, `cancelled`, `interrupted` (the
   feeder restarted during the feed), `refused_power`, `skipped` or `paused`. `Last fault` gives the cause.
+- `Food possibly empty` turns on when a portion showed no food, also when the others did.
 - `Skip next meal` skips one meal; `Pause meals` stops them all until it is switched off.
 - If the outlet is covered at meal time, the meal waits up to an hour (`waiting_outlet`). `Bowl not emptied` turns on
   after an hour.
 - `Last feed time`, `Next meal`, and food per day and month in grams, estimated from `Grams per portion`.
 - Reminders to replace the desiccant and to clean the feeder.
 - Supply and battery voltage, peak motor current, lowest supply voltage of the last feed and last restart reason.
+- Home Assistant events `esphome.feeder_food_dispensed`, `esphome.feeder_food_low` and `esphome.feeder_fault`, each with
+  a ready-made message.
+- `Restart if the firmware hangs`: the clock chip restarts the feeder after 10 minutes without a sign of life.
+- `Battery saving`: after a minute without mains power the feeder sleeps between meals, wakes a minute before each one
+  and connects to Home Assistant once an hour and at every meal. Everything comes back when the power returns.
 - A short press of the button feeds the manual portions, or cancels a running feed. Holding it feeds while it is held.
-- Optional and off by default: feeding beep, food low alarm, child lock, and blocking feeds on a power fault.
+- Optional and off by default: feeding beep, button beep, muting all sounds, food low alarm, an LED that also shows the
+  Home Assistant connection, child lock, and blocking feeds on a power fault.
 
 Tested on two Revision B units: single and scheduled feeds with food, skipping, pausing, cancelling, a restart during a
-feed and a covered outlet. Normal peak motor current was 109 to 223 mV; the jam threshold is 799 mV. Not tested yet: a
-real jam (simulated only), a meal waiting for the outlet, the button gestures, the clock chip without network, the beeps
-and battery operation.
+feed and a covered outlet. Normal peak motor current was 109 to 223 mV; the jam threshold is 799 mV. Battery saving was
+tested on one unit with a simulated power cut: it slept, woke and served a meal on time. **Not tested yet:** real
+batteries and how long they last, a real jam (simulated only), a real firmware hang, a meal waiting for the outlet, the
+button gestures, the clock chip without network and the beeps.
 
 Meals are off on a new device: set the times and portions in Home Assistant, then switch them on. The time zone comes
 from Home Assistant and is saved on the feeder. Set `timezone` if you do not use Home Assistant.
