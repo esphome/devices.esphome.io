@@ -1,7 +1,7 @@
 ---
 title: OmniBreeze DC2205 Tower Fan
 date-published: 2026-12-29
-type: fan
+type: misc
 standard: us
 board: bk72xx
 difficulty: 4
