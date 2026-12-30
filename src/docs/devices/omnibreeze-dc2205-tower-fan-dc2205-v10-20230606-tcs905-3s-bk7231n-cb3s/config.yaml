@@ -21,10 +21,6 @@ globals:
     type: bool
     restore_value: true
     initial_value: 'true'
-  - id: last_power_on_ms
-    type: uint32_t
-    restore_value: false
-    initial_value: '0'
 
 script:
   - id: reassert_display_off
@@ -46,7 +42,6 @@ tuya:
       then:
         - lambda: |-
             if (x) {
-              id(last_power_on_ms) = millis();
               if (!id(display_wanted)) {
                 id(reassert_display_off).execute();
               }
@@ -98,10 +93,9 @@ switch:
     icon: mdi:television-ambient-light
     switch_datapoint: 15
     on_turn_on:
+      - script.stop: reassert_display_off
       - lambda: |-
-          if (millis() - id(last_power_on_ms) > 1500 && !id(display_wanted)) {
-            id(display_wanted) = true;
-          }
+          id(display_wanted) = true;
     on_turn_off:
       - lambda: |-
           if (id(display_wanted)) {
