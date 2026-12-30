@@ -44,14 +44,15 @@ With the module facing you and the **PCB antenna on the right** (voltage regulat
    ltchiptool flash read bk7231n omnibreeze_tcs905_3s_backup.bin
    ```
 
-2. Compile the config below for `cb3s` (`bk72xx`) and flash the generated `.uf2` (app-only, leaves bootloader
-   untouched):
-
+2. Add the hardware-only `config.yaml` below to an ESPHome Device Builder configuration (which supplies `wifi:`,
+   `api:`, and `ota:`), compile for `cb3s` (`bk72xx`), and flash the generated `.uf2` (app-only, leaves the
+   bootloader untouched):
+   
    ```sh
    ltchiptool flash write firmware.uf2
    ```
 
-3. Power-cycle to verify Wi-Fi/API connectivity, disconnect the UART wires, and reconnect `CN1` to the fan.
+4. Power-cycle to verify Wi-Fi/API connectivity, disconnect the UART wires, and reconnect `CN1` to the fan.
 
 ## Datapoint (DP) Mapping
 
