@@ -394,6 +394,10 @@ const isImportRow = (r: unknown): r is ImportRow =>
   typeof r.imported === "boolean" &&
   (r.reason === null || typeof r.reason === "string");
 
+// The importer's reason (script/sync_esphome_devices.py) when the Device Builder has its own
+// hand-written board for the device. It is only given once the page passed every other import check.
+const CURATED_BOARD_REASON = "slug collides with hand-curated board";
+
 export async function checkImport(pages: Page[], repoRoot: string): Promise<boolean> {
   if (pages.length === 0) return false;
   const dbDir = process.env.DEVICE_BUILDER_DIR;
@@ -442,6 +446,17 @@ export async function checkImport(pages: Page[], repoRoot: string): Promise<bool
     answered.add(row.device);
     const page = byDevice.get(row.device) as Page;
     if (row.imported) continue;
+    if (row.reason === CURATED_BOARD_REASON) {
+      page.findings.push({
+        check: "import",
+        level: "notice",
+        file: page.rel,
+        message:
+          "the ESPHome Device Builder already has a hand-written board with this page's name and keeps it, " +
+          "so changes to this page are not imported",
+      });
+      continue;
+    }
     page.findings.push({
       check: "import",
       level: "error",

@@ -370,6 +370,37 @@ test("a page the importer returns no row for is an import error", async () => {
   assert.match(pages[1].findings[0]?.message ?? "", /returned no result for this page/);
 });
 
+test("only a hand-written Device Builder board turns a refused import into a notice", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "validate-esphome-test-"));
+  const pages = ["Plug-A", "Plug-B"].map((name) => {
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, "index.md"), fence("file=config.yaml"));
+    fs.writeFileSync(path.join(dir, "config.yaml"), CONFIG);
+    const page = loadPage(dir, root);
+    assert.ok(page);
+    return page;
+  });
+  const prev = process.env.DEVICE_BUILDER_CMD;
+  process.env.DEVICE_BUILDER_CMD = fakeBin(
+    1,
+    JSON.stringify([
+      { device: "Plug-A", imported: false, reason: "slug collides with hand-curated board" },
+      { device: "Plug-B", imported: false, reason: "another reason" },
+    ])
+  );
+  try {
+    await checkImport(pages, root);
+  } finally {
+    if (prev === undefined) delete process.env.DEVICE_BUILDER_CMD;
+    else process.env.DEVICE_BUILDER_CMD = prev;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  assert.deepEqual(pages.map((p) => p.findings.map((f) => f.level)), [["notice"], ["error"]]);
+  assert.match(pages[0].findings[0].message, /already has a hand-written board/);
+  assert.match(pages[1].findings[0].message, /another reason/);
+});
+
 test("a malformed importer row is fatal, not read as a successful import", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "validate-esphome-test-"));
   const dir = path.join(root, "Plug-A");

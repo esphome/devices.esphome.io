@@ -59,7 +59,8 @@ Richer examples (automations, Home Assistant integration, extra components) belo
 
 `npm run validate-esphome`: each `file=` yaml passes `esphome config` (an add-on file without
 `esphome: name:` is checked merged onto `config.yaml`), and the page must import into the ESPHome
-Device Builder; the check prints why not.
+Device Builder; the check prints why not. A page whose board is already hand-written in the
+Device Builder gets a notice, not an error.
 
 ## Secrets, passwords, and network config (all example YAML)
 
