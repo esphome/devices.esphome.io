@@ -76,6 +76,14 @@ With the module facing you and the **PCB antenna on the right** (voltage regulat
 - **Power-on beep:** The piezo buzzer is driven directly by the fan's MCU. If `DP 13 = OFF` does not silence
   the power-on beep on your unit, the Wi-Fi firmware cannot override it.
 
+## References
+
+- [ESPHome Tuya MCU component](https://esphome.io/components/tuya/)
+- [LibreTiny CB3S (BK7231N) board docs](https://docs.libretiny.eu/boards/cb3s/)
+- [ltchiptool UART flashing tool](https://github.com/libretiny-eu/ltchiptool)
+- [Tuya CB3S module datasheet](https://developer.tuya.com/en/docs/iot/cb3s?id=Kai94mec0s076)
+- Retail source: Sold at Costco as the **OmniBreeze 38" Tower Fan** (`DC2205` / `DC2205-WIFI`)
+
 ## Basic Config
 
 ```yaml file=config.yaml
