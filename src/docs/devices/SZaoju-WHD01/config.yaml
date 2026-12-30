@@ -5,6 +5,9 @@ esphome:
 bk72xx:
   board: generic-bk7238-tuya
 
+wifi:
+  ap:
+
 logger:
   level: INFO
 
@@ -28,6 +31,10 @@ binary_sensor:
       number: P14
       mode: INPUT_PULLUP
       inverted: true
+    filters:
+      - delayed_on_off: 50ms
+    on_press:
+      - switch.toggle: relay
 
 light:
   - platform: status_led

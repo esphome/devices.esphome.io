@@ -6,6 +6,7 @@ standard: global
 board: bk72xx
 pcb: T1-CHL
 difficulty: 4
+project-url: https://www.szaoju.com/
 ---
 
 ## Product Images
@@ -31,7 +32,12 @@ Extra reference photos: [chip close-up](./Tuya-WHD01-chip-closeup.jpg),
 Tuya-based 16 A single-channel Wi-Fi smart switch module (SZaoju WHD01, AC 100–240 V,
 terminals L-out/L-in/N-in/N-out/S1/S2, relay Z3FF-1A-5L). It uses a Tuya **T1-CHL**
 chip (Beken **BK7238**), not ESP8266/ESP32, so it must be built with ESPHome's
-LibreTiny `bk72xx` platform and flashed over UART first. Afterwards updates work over OTA.
+[LibreTiny platform](https://esphome.io/components/libretiny/) (`bk72xx`) and flashed
+over UART first using the
+[LibreTiny BK72xx flashing guide](https://docs.libretiny.eu/docs/platform/beken-72xx/#flashing);
+the generic board definitions are documented on the
+[Generic BK7238 (Tuya T1) board page](https://docs.libretiny.eu/boards/generic-bk7238-tuya/).
+Afterwards updates work over OTA once Wi-Fi and OTA are configured.
 
 The five-pad UART header on the board is unlabelled. On the reviewed board the pads
 are, from the **back** left to right: **3.3 V, GND, TX1, RX1, CEN**. On the **front**
@@ -51,6 +57,11 @@ connect the USB-UART adapter while the board is on mains; flash it from a 3.3 V 
 | P24 | Relay |
 
 ## Basic Configuration
+
+The example `config.yaml` below is hardware-only. Add your Wi-Fi credentials to the
+`wifi:` block (an access-point fallback is already provided) and add your own `api:`
+and `ota:` sections before compiling so the device can connect to Home Assistant and
+receive OTA updates.
 
 ```yaml file=config.yaml
 ```
