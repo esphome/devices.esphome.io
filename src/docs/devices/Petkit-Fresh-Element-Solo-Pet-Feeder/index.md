@@ -88,8 +88,8 @@ A step-by-step guide with photos of this revision is available in the
 | GPIO39        | Supply voltage, 147/47 divider                                 |
 
 With both motor driver inputs high, the motor brakes. The clock, battery, voltage and current pins, GPIO2, GPIO12 and
-GPIO13 were documented by [Triskae](https://github.com/Triskae/esphome-petkit-element-solo) and lanrat. The supply voltage, motor current and "on battery"
-readings were checked on two Revision B units.
+GPIO13 were documented by [Triskae](https://github.com/Triskae/esphome-petkit-element-solo) and lanrat. The supply
+voltage, motor current and "on battery" readings were checked on two Revision B units.
 
 ### The clock chip is also a hardware watchdog
 
