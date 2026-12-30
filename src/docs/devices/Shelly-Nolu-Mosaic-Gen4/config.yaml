@@ -1,0 +1,67 @@
+esphome:
+  name: shelly-nolu-mosaic
+  friendly_name: Shelly Nolu Mosaic
+
+esp32:
+  variant: ESP32C6
+  board: esp32-c6-devkitc-1
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+logger:
+  # Keep this: the default USB console uses GPIO12, which is the infrared receiver here.
+  hardware_uart: UART0
+
+wifi:
+  ap:
+
+# Supply of the LEDs, high = on. Without it the LEDs stay dark.
+power_supply:
+  - id: led_power
+    pin: GPIO2
+    enable_time: 50ms
+    keep_on_time: 5s
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: mosaic
+    name: Mosaic
+    pin: GPIO23
+    num_leds: 10  # one LED per module
+    chipset: WS2812
+    channel_colors: RGB
+    power_supply: led_power
+    color_correct: [50%, 50%, 50%]  # careful start, not a known limit
+    restore_mode: RESTORE_DEFAULT_OFF
+    effects:
+      - addressable_rainbow:
+      - addressable_color_wipe:
+      - addressable_scan:
+
+binary_sensor:
+  - platform: gpio
+    id: button_input
+    name: Button
+    pin:
+      number: GPIO21
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_on_off: 20ms
+    on_press:
+      - light.toggle: mosaic
+
+# Writes the received NEC codes to the log. The codes of the remote are listed on the page.
+remote_receiver:
+  pin:
+    number: GPIO12
+    inverted: true
+  dump:
+    - nec
+
+sensor:
+  - platform: internal_temperature
+    name: Chip Temperature
