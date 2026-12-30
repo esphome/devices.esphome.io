@@ -114,7 +114,8 @@ The boot log shows the chip revision. Boards with a chip before revision 3, such
 
 ## Bluetooth Proxy Configuration
 
-The ESP32-C6 coprocessor also provides Bluetooth. Add this to the basic configuration:
+The ESP32-C6 coprocessor also provides Bluetooth. If Bluetooth does not start, first
+[update the coprocessor firmware](#coprocessor-firmware-update). Add this to the basic configuration:
 
 ```yaml file=bluetooth-proxy.yaml
 ```
@@ -139,12 +140,23 @@ Use a USB cable with data lines. With a charge-only cable the device gets power 
 
 ## Coprocessor Firmware Update
 
-The firmware of the ESP32-C6 coprocessor can be updated over the air. Add this to the basic configuration:
+The board can come with old firmware on the ESP32-C6. Bluetooth then does not start, and the log shows
+`major version mismatch` and `Co-processor not responding; BLE disabled`.
+
+To update the ESP32-C6 without a network connection, add this to the basic configuration and flash the board over
+USB. The update starts 5 seconds after boot, takes about 10 seconds, and then the board restarts:
+
+```yaml file=coprocessor-update-offline.yaml
+```
+
+This example installs version 3.1.0, which matches ESPHome 2026.12. When the log shows `Coprocessor Version: 3.1.0`,
+remove these lines from your configuration.
+
+For later updates, add this to the basic configuration. It needs a network connection, and an update appears in Home
+Assistant when a newer compatible firmware is available:
 
 ```yaml file=coprocessor-update.yaml
 ```
-
-When a newer compatible firmware is available, an update appears in Home Assistant.
 
 ## Links
 

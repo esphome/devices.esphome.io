@@ -1,0 +1,14 @@
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      - delay: 5s
+      # Does nothing if the ESP32-C6 already runs this version
+      - update.perform:
+
+update:
+  - platform: esp32_hosted
+    type: embedded
+    name: "C6 Coprocessor Update"
+    url: https://esphome.github.io/esp-hosted-firmware/v3.1.0/network_adapter_esp32c6.bin
+    sha256: 4ac31b47eb3bf7e239e657173dcb317433a2cc7799a4ec518aeda9856d06d614
