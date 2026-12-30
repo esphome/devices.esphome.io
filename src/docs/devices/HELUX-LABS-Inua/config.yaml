@@ -49,6 +49,10 @@ lsm6dsv_cubo:
 bq25896:
   id: charger
   address: 0x6B
+  # Limits for the 800 mAh cell inside the cube
+  charge_current: 512  # mA
+  charge_voltage: 4208  # mV
+  termination_current: 64  # mA
 
 # DRV2605L driving an Alps Alpine AFT14A903A haptic reactor
 drv2605:
