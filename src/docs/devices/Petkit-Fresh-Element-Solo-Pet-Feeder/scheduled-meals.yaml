@@ -1,6 +1,6 @@
 # Full firmware for the Petkit Fresh Element Solo (board D4-2_1_MAIN_PCBA_V1.0): eight meals
 # stored on the feeder, motor protection, un-jam, battery saving and a result for every feed.
-# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.6.0)
+# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.6.1)
 #
 # Safety: test with supervision before relying on it to feed an animal.
 
@@ -41,7 +41,9 @@ esphome:
   comment: PETKIT Fresh Element Solo (local ESPHome firmware)
   project:
     name: oinq.petkit-solo
-    version: 0.6.0
+    version: 0.6.1
+  includes:
+    - <chrono>  # to read outlet_wait in a lambda
   on_shutdown:
     # A planned restart may start another firmware that knows nothing about the countdown: stop it.
     - lambda: |-
@@ -126,10 +128,22 @@ api:
             hold: false
 
 time:
+  - platform: homeassistant
+    id: ha_time
+    # No timezone here: Home Assistant (2026.3 or newer) sends its own on every time sync,
+    # so the schedule follows the HA time zone and its daylight saving changes. It is saved, so
+    # a restart without Home Assistant keeps it.
+    # Keep this source before local_time: ESPHome gives a source without `timezone` the zone of the
+    # computer that builds it, and the last source in this list sets the zone used at start.
+    on_time_sync:
+      - script.execute: save_time_to_rtc
+      - script.execute: apply_time_zone
+      - script.execute: save_time_zone
   # Clock chip on the board: keeps the time when the feeder restarts without network.
   - platform: pcf8563
     id: rtc_time
     address: 0x51
+    timezone: ${timezone}
     update_interval: never
   - platform: sntp
     id: local_time
@@ -146,15 +160,6 @@ time:
         hours: 0
         then:
           - script.execute: roll_stats
-  - platform: homeassistant
-    id: ha_time
-    # No timezone here: Home Assistant (2026.3 or newer) sends its own on every time sync,
-    # so the schedule follows the HA time zone and its daylight saving changes. It is saved, so
-    # a restart without Home Assistant keeps it.
-    on_time_sync:
-      - script.execute: save_time_to_rtc
-      - script.execute: apply_time_zone
-      - script.execute: save_time_zone
 
 globals:
   - {id: portions_today_count, type: int}
@@ -250,23 +255,32 @@ script:
           id(cleaning_due).publish_state(clean && clean_left <= 0);
 
           // Next meal: the first one after now, or the second when the next is skipped.
-          struct Meal { bool on; int h, m; };
+          struct Meal { bool on; int h, m, s; };
           const Meal meals[] = {
-              {id(meal1_enabled).state, id(meal1_time_entity).hour, id(meal1_time_entity).minute},
-              {id(meal2_enabled).state, id(meal2_time_entity).hour, id(meal2_time_entity).minute},
-              {id(meal3_enabled).state, id(meal3_time_entity).hour, id(meal3_time_entity).minute},
-              {id(meal4_enabled).state, id(meal4_time_entity).hour, id(meal4_time_entity).minute},
-              {id(meal5_enabled).state, id(meal5_time_entity).hour, id(meal5_time_entity).minute},
-              {id(meal6_enabled).state, id(meal6_time_entity).hour, id(meal6_time_entity).minute},
-              {id(meal7_enabled).state, id(meal7_time_entity).hour, id(meal7_time_entity).minute},
-              {id(meal8_enabled).state, id(meal8_time_entity).hour, id(meal8_time_entity).minute},
+              {id(meal1_enabled).state, id(meal1_time_entity).hour, id(meal1_time_entity).minute,
+               id(meal1_time_entity).second},
+              {id(meal2_enabled).state, id(meal2_time_entity).hour, id(meal2_time_entity).minute,
+               id(meal2_time_entity).second},
+              {id(meal3_enabled).state, id(meal3_time_entity).hour, id(meal3_time_entity).minute,
+               id(meal3_time_entity).second},
+              {id(meal4_enabled).state, id(meal4_time_entity).hour, id(meal4_time_entity).minute,
+               id(meal4_time_entity).second},
+              {id(meal5_enabled).state, id(meal5_time_entity).hour, id(meal5_time_entity).minute,
+               id(meal5_time_entity).second},
+              {id(meal6_enabled).state, id(meal6_time_entity).hour, id(meal6_time_entity).minute,
+               id(meal6_time_entity).second},
+              {id(meal7_enabled).state, id(meal7_time_entity).hour, id(meal7_time_entity).minute,
+               id(meal7_time_entity).second},
+              {id(meal8_enabled).state, id(meal8_time_entity).hour, id(meal8_time_entity).minute,
+               id(meal8_time_entity).second},
           };
           std::vector<uint32_t> next;
           for (int day = 0; day < 3; day++) {
             for (auto &meal : meals) {
               if (!meal.on) continue;
               int minutes = meal.h * 60 + meal.m;
-              time_t t = now.timestamp - (now.hour * 3600 + now.minute * 60 + now.second) + day * 86400 + minutes * 60;
+              time_t t = now.timestamp - (now.hour * 3600 + now.minute * 60 + now.second) + day * 86400 +
+                         minutes * 60 + meal.s;
               // Daylight saving may change in between: correct to the wanted local time.
               auto local = ESPTime::from_epoch_local(t);
               int off = minutes - (local.hour * 60 + local.minute);
@@ -560,6 +574,7 @@ script:
     max_runs: 8  # all meals may be waiting for the same covered outlet
     parameters:
       portions: int
+      due_ms: uint32_t  # millis() at the time of the meal: the wait counts from there, also in the queue
     then:
       - script.wait: feed_script  # a manual feed may be running: serve the meal after it
       - if:
@@ -577,7 +592,11 @@ script:
                   lambda: |-
                     return !id(outlet_blocked).state || !id(wait_for_outlet).state || id(pause_meals).state ||
                            id(skip_next_meal).state;
-                timeout: ${outlet_wait}
+                timeout: !lambda |-
+                  using namespace std::chrono_literals;
+                  const uint32_t limit = std::chrono::milliseconds(${outlet_wait}).count();
+                  const uint32_t waited = millis() - due_ms;
+                  return waited < limit ? limit - waited : 0;
       - script.wait: feed_script
       - if:
           condition:
@@ -1538,6 +1557,7 @@ datetime:
             - script.execute:
                 id: scheduled_feed
                 portions: !lambda "return (int) id(meal1_portions).state;"
+                due_ms: !lambda "return millis();"
   - platform: template
     id: meal2_time_entity
     name: Meal 2 time
@@ -1564,6 +1584,7 @@ datetime:
             - script.execute:
                 id: scheduled_feed
                 portions: !lambda "return (int) id(meal2_portions).state;"
+                due_ms: !lambda "return millis();"
   - platform: template
     id: meal3_time_entity
     name: Meal 3 time
@@ -1590,6 +1611,7 @@ datetime:
             - script.execute:
                 id: scheduled_feed
                 portions: !lambda "return (int) id(meal3_portions).state;"
+                due_ms: !lambda "return millis();"
   - platform: template
     id: meal4_time_entity
     name: Meal 4 time
@@ -1616,6 +1638,7 @@ datetime:
             - script.execute:
                 id: scheduled_feed
                 portions: !lambda "return (int) id(meal4_portions).state;"
+                due_ms: !lambda "return millis();"
   - platform: template
     id: meal5_time_entity
     name: Meal 5 time
@@ -1642,6 +1665,7 @@ datetime:
             - script.execute:
                 id: scheduled_feed
                 portions: !lambda "return (int) id(meal5_portions).state;"
+                due_ms: !lambda "return millis();"
   - platform: template
     id: meal6_time_entity
     name: Meal 6 time
@@ -1668,6 +1692,7 @@ datetime:
             - script.execute:
                 id: scheduled_feed
                 portions: !lambda "return (int) id(meal6_portions).state;"
+                due_ms: !lambda "return millis();"
   - platform: template
     id: meal7_time_entity
     name: Meal 7 time
@@ -1694,6 +1719,7 @@ datetime:
             - script.execute:
                 id: scheduled_feed
                 portions: !lambda "return (int) id(meal7_portions).state;"
+                due_ms: !lambda "return millis();"
   - platform: template
     id: meal8_time_entity
     name: Meal 8 time
@@ -1720,6 +1746,7 @@ datetime:
             - script.execute:
                 id: scheduled_feed
                 portions: !lambda "return (int) id(meal8_portions).state;"
+                due_ms: !lambda "return millis();"
 
 button:
   - platform: template
