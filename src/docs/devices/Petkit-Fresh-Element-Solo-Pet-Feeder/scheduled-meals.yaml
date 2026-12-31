@@ -1,6 +1,6 @@
 # Full firmware for the Petkit Fresh Element Solo (board D4-2_1_MAIN_PCBA_V1.0): eight meals
 # stored on the feeder, motor protection, un-jam, battery saving and a result for every feed.
-# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.6.1)
+# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.6.2)
 #
 # Safety: test with supervision before relying on it to feed an animal.
 
@@ -41,7 +41,7 @@ esphome:
   comment: PETKIT Fresh Element Solo (local ESPHome firmware)
   project:
     name: oinq.petkit-solo
-    version: 0.6.1
+    version: 0.6.2
   includes:
     - <chrono>  # to read outlet_wait in a lambda
   on_shutdown:
@@ -488,9 +488,9 @@ script:
                 id(last_fault).publish_state(fault);
                 id(last_result).publish_state(r);
                 id(last_sensor_pulses).publish_state(id(feed_pulses));
-                // Low: a complete feed in which some portion showed no food. A covered outlet proves nothing.
-                bool low = id(feed_result) == 1 && !blocked &&
-                           id(portions_with_food) + id(portions_covered) < id(portions_done);
+                // Low: a complete feed in which some portion showed no food. A portion with the outlet covered proves
+                // nothing, and is not counted; the others still are.
+                bool low = id(feed_result) == 1 && id(portions_with_food) + id(portions_covered) < id(portions_done);
                 if (low) id(food_empty).publish_state(true);
                 else if (id(portions_with_food) > 0) id(food_empty).publish_state(false);
                 id(send_detail_events).execute(low);

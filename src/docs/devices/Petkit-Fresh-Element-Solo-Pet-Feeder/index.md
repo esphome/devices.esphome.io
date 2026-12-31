@@ -80,6 +80,7 @@ A step-by-step guide with photos of this revision is available in the
 | GPIO18        | Motor driver input, forward                                    |
 | GPIO19        | Motor driver enable (nSleep)                                   |
 | GPIO21        | High when running on batteries                                 |
+| GPIO23        | Motor driver fault line, not used                              |
 | GPIO27        | Rotation sensor, low when the outlet is closed (once per turn) |
 | GPIO32        | Motor current shunt                                            |
 | GPIO33        | Power for the sensors                                          |
@@ -87,9 +88,9 @@ A step-by-step guide with photos of this revision is available in the
 | GPIO36        | Battery voltage, 147/47 divider                                |
 | GPIO39        | Supply voltage, 147/47 divider                                 |
 
-With both motor driver inputs high, the motor brakes. The clock, battery, voltage and current pins, GPIO2, GPIO12 and
-GPIO13 were documented by [Triskae](https://github.com/Triskae/esphome-petkit-element-solo) and lanrat. The supply
-voltage, motor current and "on battery" readings were checked on two Revision B units.
+With both motor driver inputs high, the motor brakes. The clock, battery, voltage and current pins, GPIO2, GPIO12,
+GPIO13 and GPIO23 were documented by [Triskae](https://github.com/Triskae/esphome-petkit-element-solo) and lanrat. The
+supply voltage, motor current and "on battery" readings were checked on two Revision B units.
 
 ### The clock chip is also a hardware watchdog
 
@@ -142,7 +143,7 @@ An automation can be configured to listen to the event and notify users about lo
 ### Scheduled meals with motor protection
 
 This configuration stores eight meals on the feeder, each with its own time, portions and on/off switch. They keep
-running when Home Assistant or the network is down. It is version 0.6.1 of
+running when Home Assistant or the network is down. It is version 0.6.2 of
 [esphome-petkit-solo](https://github.com/Oinq/esphome-petkit-solo), which also has a factory image, a web page for use
 without Home Assistant, a Bluetooth proxy package, tests for the motor, schedule and power saving logic, and Home
 Assistant alert examples.
@@ -156,14 +157,17 @@ Assistant alert examples.
 - `Skip next meal` skips one meal; `Pause meals` stops them all until it is switched off.
 - If the outlet is covered at meal time, the meal waits up to an hour (`waiting_outlet`). `Bowl not emptied` turns on
   after an hour.
-- `Last feed time`, `Next meal`, and food per day and month in grams, estimated from `Grams per portion`.
+- `Last feed time`, `Next meal`, portions today, and food per day and month in grams, estimated from `Grams per portion`.
 - Reminders to replace the desiccant and to clean the feeder.
+- Warnings when something covers the outlet, on low battery and on a power fault (supply out of range).
 - Supply and battery voltage, peak motor current, lowest supply voltage of the last feed and last restart reason.
 - Home Assistant events `esphome.feeder_food_dispensed`, `esphome.feeder_food_low` and `esphome.feeder_fault`, each with
   a ready-made message.
 - `Restart if the firmware hangs`: the clock chip restarts the feeder after 10 minutes without a sign of life.
 - `Battery saving`: after a minute without mains power the feeder sleeps between meals, wakes a minute before each one
   and connects to Home Assistant once an hour and at every meal. Everything comes back when the power returns.
+  `Power mode` and `Next wake` show what it is doing.
+- `Feed now`, `Cancel feed`, and the Home Assistant action `esphome.<name>_feed` with `portions` (at most 6 per request).
 - A short press of the button feeds the manual portions, or cancels a running feed. Holding it feeds while it is held.
 - Optional and off by default: feeding beep, button beep, muting all sounds, food low alarm, an LED that also shows the
   Home Assistant connection, child lock, and blocking feeds on a power fault.
