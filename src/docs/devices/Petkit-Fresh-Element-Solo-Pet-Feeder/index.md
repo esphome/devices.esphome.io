@@ -115,9 +115,9 @@ Motor H-bridge states (GPIO19 / GPIO17 / GPIO18):
 
 ### Hourly restarts
 
-The stock firmware uses the countdown timer of the RTC as a 60-minute watchdog. The RTC is backed by a battery, so the
-timer stays armed after flashing, and on some boards (seen on V1.3) it then cuts the power every hour. `config.yaml`
-turns it off at boot.
+The stock firmware uses the countdown timer of the RTC as a 60-minute watchdog: when it runs out, the board loses power
+(confirmed on V1.3 and Revision B boards). The RTC is backed by a battery, so the timer can stay armed after flashing
+and restart the feeder every hour. `config.yaml` turns it off at boot.
 
 ### Restarts when a feed starts
 

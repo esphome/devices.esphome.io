@@ -12,8 +12,8 @@ esphome:
   friendly_name: ${friendly_name}
   comment: Petkit Fresh Element Solo Pet Feeder
   on_boot:
-    # The stock firmware uses the RTC countdown as a 60 min watchdog. It stays armed after
-    # flashing, and on some boards (V1.3) it cuts the power every hour. Turn it off.
+    # The stock firmware uses the RTC countdown as a 60 min watchdog: the board loses power when
+    # it runs out (seen on V1.3 and Revision B). It can stay armed after flashing. Turn it off.
     - priority: 500
       then:
         - lambda: |-
