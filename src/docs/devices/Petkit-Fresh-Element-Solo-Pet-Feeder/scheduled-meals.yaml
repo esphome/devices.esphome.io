@@ -41,7 +41,7 @@ esphome:
   comment: PETKIT Fresh Element Solo (local ESPHome firmware)
   project:
     name: oinq.petkit-solo
-    version: 0.6.2
+    version: 0.6.3
   includes:
     - <chrono>  # to read outlet_wait in a lambda
   on_shutdown:
@@ -58,7 +58,11 @@ esphome:
     - priority: -100
       then:
         - lambda: |-
-            id(food_empty).publish_state(false);
+            // The food warning stays on after a restart.
+            bool food_low = false;
+            auto food_pref = global_preferences->make_preference<bool>(fnv1_hash("petkit_food_low"));
+            food_pref.load(&food_low);
+            id(food_empty).publish_state(food_low);
             id(rtc_watchdog).execute();
             // Use the time zone last received from Home Assistant until it sends it again.
             esphome::time::ParsedTimezone zone{};
@@ -178,6 +182,7 @@ globals:
   - {id: motor_state, type: int, initial_value: "0"}
   - {id: motor_reverse, type: bool}
   - {id: reverse_left, type: int}
+  - {id: turns_again, type: int}  # turns gone back beyond the one that jammed: done again, not counted again
   - {id: closing_first, type: bool}  # outlet was open at start: an early first pulse only closes it
   - {id: hold_feed, type: bool}
   - {id: hold_released, type: bool}
@@ -255,38 +260,36 @@ script:
           id(cleaning_due).publish_state(clean && clean_left <= 0);
 
           // Next meal: the first one after now, or the second when the next is skipped.
-          struct Meal { bool on; int h, m, s; };
+          struct Meal { bool on; int at; };
+          auto at = [](auto &time) { return time.hour * 3600 + time.minute * 60 + time.second; };
           const Meal meals[] = {
-              {id(meal1_enabled).state, id(meal1_time_entity).hour, id(meal1_time_entity).minute,
-               id(meal1_time_entity).second},
-              {id(meal2_enabled).state, id(meal2_time_entity).hour, id(meal2_time_entity).minute,
-               id(meal2_time_entity).second},
-              {id(meal3_enabled).state, id(meal3_time_entity).hour, id(meal3_time_entity).minute,
-               id(meal3_time_entity).second},
-              {id(meal4_enabled).state, id(meal4_time_entity).hour, id(meal4_time_entity).minute,
-               id(meal4_time_entity).second},
-              {id(meal5_enabled).state, id(meal5_time_entity).hour, id(meal5_time_entity).minute,
-               id(meal5_time_entity).second},
-              {id(meal6_enabled).state, id(meal6_time_entity).hour, id(meal6_time_entity).minute,
-               id(meal6_time_entity).second},
-              {id(meal7_enabled).state, id(meal7_time_entity).hour, id(meal7_time_entity).minute,
-               id(meal7_time_entity).second},
-              {id(meal8_enabled).state, id(meal8_time_entity).hour, id(meal8_time_entity).minute,
-               id(meal8_time_entity).second},
+              {id(meal1_enabled).state, at(*id(meal1_time_entity))},
+              {id(meal2_enabled).state, at(*id(meal2_time_entity))},
+              {id(meal3_enabled).state, at(*id(meal3_time_entity))},
+              {id(meal4_enabled).state, at(*id(meal4_time_entity))},
+              {id(meal5_enabled).state, at(*id(meal5_time_entity))},
+              {id(meal6_enabled).state, at(*id(meal6_time_entity))},
+              {id(meal7_enabled).state, at(*id(meal7_time_entity))},
+              {id(meal8_enabled).state, at(*id(meal8_time_entity))},
           };
           std::vector<uint32_t> next;
           for (int day = 0; day < 3; day++) {
             for (auto &meal : meals) {
               if (!meal.on) continue;
-              int minutes = meal.h * 60 + meal.m;
-              time_t t = now.timestamp - (now.hour * 3600 + now.minute * 60 + now.second) + day * 86400 +
-                         minutes * 60 + meal.s;
+              // Seconds from the local time at some moment to the wanted one.
+              auto off = [&](time_t t) {
+                auto local = ESPTime::from_epoch_local(t);
+                int s = meal.at - at(local);
+                return s > 43200 ? s - 86400 : s < -43200 ? s + 86400 : s;
+              };
+              time_t t = now.timestamp - at(now) + day * 86400 + meal.at;
               // Daylight saving may change in between: correct to the wanted local time.
-              auto local = ESPTime::from_epoch_local(t);
-              int off = minutes - (local.hour * 60 + local.minute);
-              if (off > 720) off -= 1440;
-              if (off < -720) off += 1440;
-              t += off * 60;
+              time_t fixed = t + off(t);
+              // A time that is skipped that night: as if the clock had not been moved (2:30 is 3:30).
+              t = off(fixed) == 0 ? fixed : std::max(t, fixed);
+              // A time that comes twice: the first one.
+              for (int back : {1800, 3600})
+                if (off(t) == 0 && off(t - back) == 0) t -= back;
               if (t > now.timestamp) next.push_back(t);
             }
           }
@@ -306,9 +309,10 @@ script:
             fault: !lambda "return id(last_fault).state;"
             portions: !lambda "return to_string(id(portions_done));"
             requested: !lambda "return to_string(id(target_portions));"
+            unjam_attempts: !lambda "return to_string(id(unjam_attempts));"
 
   # Separate events with a ready-made message. Same names and data as Triskae's configuration, so
-  # automations work with both.
+  # automations work with both. feeder_jam is only here.
   - id: send_detail_events
     parameters:
       low: bool
@@ -346,6 +350,20 @@ script:
                     return std::string("GRAT_ERR");
                   message: !lambda |-
                     return "${friendly_name}: " + id(last_result).state + " (" + id(last_fault).state + ").";
+
+      # Every jam, also one that cleared by itself: the turn that jammed may have dropped less, or more.
+      - if:
+          condition:
+            lambda: "return id(unjam_attempts) > 0 || id(feed_result) == 4;"
+          then:
+            - homeassistant.event:
+                event: esphome.feeder_jam
+                data:
+                  message: !lambda |-
+                    return "${friendly_name}: the motor jammed" +
+                           std::string(id(feed_result) == 1 ? " and freed itself" : "") + ". " +
+                           to_string(id(portions_done)) + " of " + to_string(id(target_portions)) +
+                           " portions served. Check the amount in the bowl.";
 
   # The clock chip's countdown cuts the power when it ends (found by lanrat, confirmed on a Revision B
   # board). The stock firmware uses it as a 60 min watchdog. Here it is started again every minute, so
@@ -392,10 +410,12 @@ script:
                 ESP_LOGE("feed", "Feed refused: supply or battery voltage out of range");
                 id(target_portions) = requested;
                 id(portions_done) = 0;
+                id(unjam_attempts) = 0;
                 id(last_fault).publish_state("power");
                 id(last_result).publish_state("refused_power");
           else:
             - lambda: |-
+                id(cancel_requested) = false; // from here on a cancel belongs to this feed
                 id(target_portions) = std::max(1, std::min(requested, ${max_portions}));
                 if (requested != id(target_portions))
                   ESP_LOGW("feed", "Requested %d portions, limited to %d", requested, id(target_portions));
@@ -426,7 +446,6 @@ script:
                 id(feed_pulses) = 0;
                 id(hold_feed) = hold;
                 id(hold_released) = hold && !id(manual_feed_button).state;
-                id(cancel_requested) = false;
                 id(beam_was_clear) = false;
                 id(last_portion_covered) = false;
                 id(unjam_attempts) = 0;
@@ -436,6 +455,7 @@ script:
                 id(min_supply) = NAN;
                 id(feed_result) = 0;
                 id(motor_reverse) = false;
+                id(turns_again) = 0;
                 id(closing_first) = !id(rotation_sensor).state;
                 id(feed_start_ms) = id(run_start_ms) = id(last_pulse_ms) = now;
                 id(motor_state) = 1;
@@ -462,6 +482,8 @@ script:
                     break;
                   default:
                     r = "motor_timeout";
+                    // No pulse in time. Lower than overcurrent_mv on purpose: a motor that pushes hard without
+                    // reaching the limit is stuck too. With a normal current the sensor is the suspect.
                     fault = id(peak_current) >= 700.0f ? "food_jam" : "rotation_sensor";
                 }
                 if (r != "ok" && r != "cancelled")
@@ -493,6 +515,9 @@ script:
                 bool low = id(feed_result) == 1 && id(portions_with_food) + id(portions_covered) < id(portions_done);
                 if (low) id(food_empty).publish_state(true);
                 else if (id(portions_with_food) > 0) id(food_empty).publish_state(false);
+                bool food_low = id(food_empty).state;
+                auto food_pref = global_preferences->make_preference<bool>(fnv1_hash("petkit_food_low"));
+                food_pref.save(&food_low); // written to flash only when it changes
                 id(send_detail_events).execute(low);
                 int running = 0;
                 auto pref = global_preferences->make_preference<int>(fnv1_hash("petkit_feed_running"));
@@ -615,6 +640,7 @@ script:
                 ESP_LOGW("feed", "Meal of %d portions not served: %s", portions, result);
                 id(target_portions) = portions;
                 id(portions_done) = 0;
+                id(unjam_attempts) = 0;
                 id(last_fault).publish_state(strcmp(result, "outlet_blocked") == 0 ? result : "none");
                 id(last_result).publish_state(result);
             - script.execute: send_feed_event
@@ -764,6 +790,59 @@ light:
               duration: 125ms
 
 interval:
+  # Serves every meal once a day, at its local time. The same rules as "Next meal" in publish_stats.
+  - interval: 1s
+    then:
+      - lambda: |-
+          static uint32_t checked = 0; // every second up to here
+          static std::array<uint32_t, 8> served{};
+          auto now = id(local_time).now();
+          if (!now.is_valid()) return;
+          const uint32_t t = now.timestamp;
+          if (t <= checked && checked - t <= 900) return; // clock set back a little: not twice
+          // At the start, or when the clock is set by more than 15 minutes: go on from there.
+          if (t < checked || t - checked > 900) checked = t - 1;
+
+          struct Meal { bool on; int at, portions; };
+          auto at = [](auto &time) { return time.hour * 3600 + time.minute * 60 + time.second; };
+          const Meal meals[] = {
+              {id(meal1_enabled).state, at(*id(meal1_time_entity)), (int) id(meal1_portions).state},
+              {id(meal2_enabled).state, at(*id(meal2_time_entity)), (int) id(meal2_portions).state},
+              {id(meal3_enabled).state, at(*id(meal3_time_entity)), (int) id(meal3_portions).state},
+              {id(meal4_enabled).state, at(*id(meal4_time_entity)), (int) id(meal4_portions).state},
+              {id(meal5_enabled).state, at(*id(meal5_time_entity)), (int) id(meal5_portions).state},
+              {id(meal6_enabled).state, at(*id(meal6_time_entity)), (int) id(meal6_portions).state},
+              {id(meal7_enabled).state, at(*id(meal7_time_entity)), (int) id(meal7_portions).state},
+              {id(meal8_enabled).state, at(*id(meal8_time_entity)), (int) id(meal8_portions).state},
+          };
+          while (checked < t) {
+            checked++;
+            auto today = ESPTime::from_epoch_local(checked);
+            int local = at(today);
+            int skipped = -1; // time of day that does not exist today and is due now
+            for (int back : {1800, 3600}) { // daylight saving: an hour, or half an hour on Lord Howe Island
+              auto then = ESPTime::from_epoch_local(checked - back);
+              int moved = at(today) - at(then) - back;
+              if (moved > 43200) moved -= 86400;
+              if (moved < -43200) moved += 86400;
+              if (moved == back) { // forward: 2:30 is served at 3:30, when it would have been 2:30
+                skipped = (local - back + 86400) % 86400;
+              } else if (moved == -back) { // back: this time of day comes for the second time
+                local = -1;
+                break;
+              }
+            }
+            for (int i = 0; i < 8; i++) {
+              if (!meals[i].on || (meals[i].at != local && meals[i].at != skipped)) continue;
+              // Not again when the clock is set back over a meal.
+              uint32_t slot = (today.month * 100 + today.day_of_month) * 86400 + meals[i].at;
+              if (served[i] == slot) continue;
+              served[i] = slot;
+              // The wait for the outlet counts from the time of the meal.
+              id(scheduled_feed).execute(meals[i].portions, millis() - (t - checked) * 1000);
+            }
+          }
+
   # Motor control. The only place that drives the motor.
   - interval: 10ms
     then:
@@ -772,7 +851,10 @@ interval:
           static int drive = 0; // 0 asleep, 1 forward, 2 reverse, 3 brake
           const uint32_t now = millis();
           const bool closed = id(rotation_sensor).state;
-          bool pulse = closed && !was_closed;
+          // One pulse each time the outlet closes. Open for less than 100 ms before is bounce.
+          static uint32_t open_since = 0;
+          const bool pulse = closed && !was_closed && now - open_since > 100;
+          if (was_closed && !closed) open_since = now;
           was_closed = closed;
 
           auto set_drive = [&](int d) {
@@ -801,8 +883,13 @@ interval:
             return;
           }
           if (now - id(feed_start_ms) > ${hard_timeout_ms}) return finish(3);
+          // After a jam, turns_again follows the outlet: how many closings ahead were already passed.
           if (id(motor_state) == 2) { // pause, then run in the direction already chosen
+            if (pulse) id(turns_again) += id(motor_reverse) ? -1 : 1; // still rolling the other way
             if (now - id(state_start_ms) >= 500) {
+              // Going back, the first closing is the start of the turn that jammed. If the outlet is open
+              // when going forward again, the closing just passed comes once more.
+              if (!closed) id(turns_again) += id(motor_reverse) ? -1 : 1;
               id(run_start_ms) = id(last_pulse_ms) = now;
               id(overcurrent_ms) = 0;
               id(motor_state) = 1;
@@ -813,10 +900,14 @@ interval:
           set_drive(id(motor_reverse) ? 2 : 1);
           if (!id(food_sensor).state) id(beam_was_clear) = true;
 
-          // Rotation: one pulse each time the outlet closes. 300 ms against bounce.
-          if (pulse && now - id(run_start_ms) > 300 && (now - id(last_pulse_ms) > 300)) {
+          // Outlet open at the start: more than half a turn counts as a portion.
+          if (!id(motor_reverse) && now - id(run_start_ms) >= ${half_turn_ms}) id(closing_first) = false;
+
+          if (pulse) {
             id(last_pulse_ms) = now;
             if (id(motor_reverse)) {
+              id(turns_again) += 1;
+              id(closing_first) = false; // from here the turns are complete
               if (--id(reverse_left) <= 0) {
                 id(motor_reverse) = false;
                 id(motor_state) = 2;
@@ -824,12 +915,13 @@ interval:
                 set_drive(3);
                 return;
               }
-            } else if (id(closing_first) && now - id(run_start_ms) < ${half_turn_ms}) {
+            } else if (id(closing_first)) {
               id(closing_first) = false;
               id(food_pulses) = 0;
               id(beam_was_clear) = false;
+            } else if (id(turns_again) > 0) {
+              id(turns_again) -= 1; // counted before the jam; food seen now belongs to the next portion
             } else {
-              id(closing_first) = false;
               id(portions_done) += 1;
               if (id(food_pulses) > 0) id(portions_with_food) += 1;
               else if (!id(beam_was_clear)) id(portions_covered) += 1;
@@ -861,8 +953,6 @@ interval:
               // One turn back, two if it jammed again right away. The reverse run ends on a pulse.
               id(reverse_left) = (id(last_jam_ms) != 0 && now - id(last_jam_ms) < 3000) ? 2 : 1;
               id(last_jam_ms) = now;
-              if (!id(motor_reverse)) id(closing_first) = !closed;
-              else id(closing_first) = false;
               ESP_LOGW("feed", "Motor jam (%.0f mV), attempt %d", mv, id(unjam_attempts));
               id(motor_state) = 2;
               id(state_start_ms) = now;
@@ -1538,26 +1628,7 @@ datetime:
     optimistic: true
     restore_value: true
     initial_value: ${meal1_time}
-    time_id: local_time
     entity_category: config
-    on_time:
-      - if:
-          condition:
-            and:
-              - switch.is_on: meal1_enabled
-              - lambda: |-
-                  // Once per local minute: the hour repeats when daylight saving time ends.
-                  static uint32_t served = 0;
-                  auto t = id(local_time).now();
-                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
-                  if (slot == served) return false;
-                  served = slot;
-                  return true;
-          then:
-            - script.execute:
-                id: scheduled_feed
-                portions: !lambda "return (int) id(meal1_portions).state;"
-                due_ms: !lambda "return millis();"
   - platform: template
     id: meal2_time_entity
     name: Meal 2 time
@@ -1565,26 +1636,7 @@ datetime:
     optimistic: true
     restore_value: true
     initial_value: ${meal2_time}
-    time_id: local_time
     entity_category: config
-    on_time:
-      - if:
-          condition:
-            and:
-              - switch.is_on: meal2_enabled
-              - lambda: |-
-                  // Once per local minute: the hour repeats when daylight saving time ends.
-                  static uint32_t served = 0;
-                  auto t = id(local_time).now();
-                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
-                  if (slot == served) return false;
-                  served = slot;
-                  return true;
-          then:
-            - script.execute:
-                id: scheduled_feed
-                portions: !lambda "return (int) id(meal2_portions).state;"
-                due_ms: !lambda "return millis();"
   - platform: template
     id: meal3_time_entity
     name: Meal 3 time
@@ -1592,26 +1644,7 @@ datetime:
     optimistic: true
     restore_value: true
     initial_value: ${meal3_time}
-    time_id: local_time
     entity_category: config
-    on_time:
-      - if:
-          condition:
-            and:
-              - switch.is_on: meal3_enabled
-              - lambda: |-
-                  // Once per local minute: the hour repeats when daylight saving time ends.
-                  static uint32_t served = 0;
-                  auto t = id(local_time).now();
-                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
-                  if (slot == served) return false;
-                  served = slot;
-                  return true;
-          then:
-            - script.execute:
-                id: scheduled_feed
-                portions: !lambda "return (int) id(meal3_portions).state;"
-                due_ms: !lambda "return millis();"
   - platform: template
     id: meal4_time_entity
     name: Meal 4 time
@@ -1619,26 +1652,7 @@ datetime:
     optimistic: true
     restore_value: true
     initial_value: ${meal4_time}
-    time_id: local_time
     entity_category: config
-    on_time:
-      - if:
-          condition:
-            and:
-              - switch.is_on: meal4_enabled
-              - lambda: |-
-                  // Once per local minute: the hour repeats when daylight saving time ends.
-                  static uint32_t served = 0;
-                  auto t = id(local_time).now();
-                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
-                  if (slot == served) return false;
-                  served = slot;
-                  return true;
-          then:
-            - script.execute:
-                id: scheduled_feed
-                portions: !lambda "return (int) id(meal4_portions).state;"
-                due_ms: !lambda "return millis();"
   - platform: template
     id: meal5_time_entity
     name: Meal 5 time
@@ -1646,26 +1660,7 @@ datetime:
     optimistic: true
     restore_value: true
     initial_value: ${meal5_time}
-    time_id: local_time
     entity_category: config
-    on_time:
-      - if:
-          condition:
-            and:
-              - switch.is_on: meal5_enabled
-              - lambda: |-
-                  // Once per local minute: the hour repeats when daylight saving time ends.
-                  static uint32_t served = 0;
-                  auto t = id(local_time).now();
-                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
-                  if (slot == served) return false;
-                  served = slot;
-                  return true;
-          then:
-            - script.execute:
-                id: scheduled_feed
-                portions: !lambda "return (int) id(meal5_portions).state;"
-                due_ms: !lambda "return millis();"
   - platform: template
     id: meal6_time_entity
     name: Meal 6 time
@@ -1673,26 +1668,7 @@ datetime:
     optimistic: true
     restore_value: true
     initial_value: ${meal6_time}
-    time_id: local_time
     entity_category: config
-    on_time:
-      - if:
-          condition:
-            and:
-              - switch.is_on: meal6_enabled
-              - lambda: |-
-                  // Once per local minute: the hour repeats when daylight saving time ends.
-                  static uint32_t served = 0;
-                  auto t = id(local_time).now();
-                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
-                  if (slot == served) return false;
-                  served = slot;
-                  return true;
-          then:
-            - script.execute:
-                id: scheduled_feed
-                portions: !lambda "return (int) id(meal6_portions).state;"
-                due_ms: !lambda "return millis();"
   - platform: template
     id: meal7_time_entity
     name: Meal 7 time
@@ -1700,26 +1676,7 @@ datetime:
     optimistic: true
     restore_value: true
     initial_value: ${meal7_time}
-    time_id: local_time
     entity_category: config
-    on_time:
-      - if:
-          condition:
-            and:
-              - switch.is_on: meal7_enabled
-              - lambda: |-
-                  // Once per local minute: the hour repeats when daylight saving time ends.
-                  static uint32_t served = 0;
-                  auto t = id(local_time).now();
-                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
-                  if (slot == served) return false;
-                  served = slot;
-                  return true;
-          then:
-            - script.execute:
-                id: scheduled_feed
-                portions: !lambda "return (int) id(meal7_portions).state;"
-                due_ms: !lambda "return millis();"
   - platform: template
     id: meal8_time_entity
     name: Meal 8 time
@@ -1727,26 +1684,7 @@ datetime:
     optimistic: true
     restore_value: true
     initial_value: ${meal8_time}
-    time_id: local_time
     entity_category: config
-    on_time:
-      - if:
-          condition:
-            and:
-              - switch.is_on: meal8_enabled
-              - lambda: |-
-                  // Once per local minute: the hour repeats when daylight saving time ends.
-                  static uint32_t served = 0;
-                  auto t = id(local_time).now();
-                  uint32_t slot = ((t.month * 100 + t.day_of_month) * 100 + t.hour) * 100 + t.minute;
-                  if (slot == served) return false;
-                  served = slot;
-                  return true;
-          then:
-            - script.execute:
-                id: scheduled_feed
-                portions: !lambda "return (int) id(meal8_portions).state;"
-                due_ms: !lambda "return millis();"
 
 button:
   - platform: template
@@ -1760,7 +1698,7 @@ button:
     name: Cancel feed
     icon: mdi:stop
     on_press:
-      - lambda: "if (id(motor_state) != 0) id(cancel_requested) = true;"
+      - lambda: "if (id(feed_script).is_running()) id(cancel_requested) = true;"
   - platform: template
     name: Desiccant replaced
     icon: mdi:air-filter

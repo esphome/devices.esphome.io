@@ -143,14 +143,18 @@ An automation can be configured to listen to the event and notify users about lo
 ### Scheduled meals with motor protection
 
 This configuration stores eight meals on the feeder, each with its own time, portions and on/off switch. They keep
-running when Home Assistant or the network is down. It is version 0.6.2 of
+running when Home Assistant or the network is down. It is version 0.6.3 of
 [esphome-petkit-solo](https://github.com/Oinq/esphome-petkit-solo), which also has a factory image, a web page for use
 without Home Assistant, a Bluetooth proxy package, tests for the motor, schedule and power saving logic, and Home
 Assistant alert examples.
 
 - The motor stops on the rotation sensor, after 10 seconds without a pulse, or after 90 seconds in total.
 - If the motor current stays too high, the motor stops, turns back once and tries again: twice by default, up to five
-  times. With automatic un-jam switched off, the feed ends at once.
+  times. Turns repeated because of a jam do not count as portions. With automatic un-jam switched off, the feed ends
+  at once.
+- Every jam sends the event `esphome.feeder_jam`, also when it cleared by itself: check the amount in the bowl.
+- Daylight saving: a meal at a time that is skipped that night (2:30) is served an hour later on the clock (3:30). A time
+  that comes twice is served once.
 - `Last feed result` is `ok`, `no_food_detected`, `outlet_blocked`, `motor_timeout`, `cancelled`, `interrupted` (the
   feeder restarted during the feed), `refused_power`, `skipped` or `paused`. `Last fault` gives the cause.
 - `Food possibly empty` turns on when a portion showed no food, also when the others did.
@@ -161,8 +165,8 @@ Assistant alert examples.
 - Reminders to replace the desiccant and to clean the feeder.
 - Warnings when something covers the outlet, on low battery and on a power fault (supply out of range).
 - Supply and battery voltage, peak motor current, lowest supply voltage of the last feed and last restart reason.
-- Home Assistant events `esphome.feeder_food_dispensed`, `esphome.feeder_food_low` and `esphome.feeder_fault`, each with
-  a ready-made message.
+- Home Assistant events `esphome.feeder_food_dispensed`, `esphome.feeder_food_low`, `esphome.feeder_fault` and
+  `esphome.feeder_jam`, each with a ready-made message.
 - `Restart if the firmware hangs`: the clock chip restarts the feeder after 10 minutes without a sign of life.
 - `Battery saving`: after a minute without mains power the feeder sleeps between meals, wakes a minute before each one
   and connects to Home Assistant once an hour and at every meal. Everything comes back when the power returns.
@@ -175,8 +179,8 @@ Assistant alert examples.
 Tested on two Revision B units: single and scheduled feeds with food, skipping, pausing, cancelling, a restart during a
 feed and a covered outlet. Normal peak motor current was 109 to 223 mV; the jam threshold is 799 mV. Battery saving was
 tested on one unit with a simulated power cut: it slept, woke and served a meal on time. **Not tested yet:** real
-batteries and how long they last, a real jam (simulated only), a real firmware hang, a meal waiting for the outlet, the
-button gestures, the clock chip without network and the beeps.
+batteries and how long they last, a real jam and a real clock change (simulated only), a real firmware hang, a meal
+waiting for the outlet, the button gestures, the clock chip without network and the beeps.
 
 Meals are off on a new device: set the times and portions in Home Assistant, then switch them on. The time zone comes
 from Home Assistant and is saved on the feeder. Set `timezone` if you do not use Home Assistant.
