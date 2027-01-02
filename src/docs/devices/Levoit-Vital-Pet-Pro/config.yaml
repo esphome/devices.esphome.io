@@ -1,0 +1,162 @@
+esphome:
+  name: levoit-vital-pet-pro
+  friendly_name: Levoit Vital Pet Pro
+  name_add_mac_suffix: true
+  min_version: 2026.6.0
+
+esp32:
+  board: esp32-c3-devkitm-1
+  flash_size: 4MB
+  flash_mode: dio
+  framework:
+    type: esp-idf
+
+# GPIO18 / GPIO19 carry the MCU link, so the logger stays off USB-Serial-JTAG
+logger:
+  baud_rate: 0
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/tuct/levoit
+      ref: 1.10.0
+    components: [levoit]
+
+wifi:
+  # Set up a wifi access point using the device name above
+  ap:
+
+uart:
+  id: mcu_uart
+  rx_pin: GPIO18
+  tx_pin: GPIO19
+  baud_rate: 115200
+
+levoit:
+  id: purifier
+  model: VITALPETPRO
+
+# Power, speed 1-3 and Manual / Sleep / Auto (preset). Pet mode is in the app
+# only, the MCU has none.
+fan:
+  - platform: levoit
+    levoit: purifier
+    name: Fan
+
+select:
+  - platform: levoit
+    levoit: purifier
+    name: Fan Operating Mode
+    type: fan_operating_mode
+  # Auto is three modes on this unit: Quiet, Balanced (the app's plain Auto)
+  # and Performance; picking one switches to Auto
+  - platform: levoit
+    levoit: purifier
+    name: Auto Mode
+    type: auto_mode
+
+switch:
+  - platform: levoit
+    levoit: purifier
+    name: Display
+    type: display
+  - platform: levoit
+    levoit: purifier
+    name: Child Lock
+    type: child_lock
+  - platform: levoit
+    levoit: purifier
+    name: Mute
+    type: mute
+  # On starts a pre-filter self clean (12 min), or resumes a paused one; off
+  # pauses it. A fan change while it runs pauses it too.
+  - platform: levoit
+    levoit: purifier
+    name: Self Clean
+    type: self_clean
+    icon: mdi:broom
+
+number:
+  # Runs on the ESP, as on the stock firmware: power off when it ends
+  - platform: levoit
+    levoit: purifier
+    name: Timer
+    type: timer
+  - platform: levoit
+    levoit: purifier
+    name: Filter Months
+    type: filter_lifetime_months
+
+sensor:
+  - platform: levoit
+    levoit: purifier
+    name: PM2.5
+    type: pm25
+  - platform: levoit
+    levoit: purifier
+    name: AQI
+    type: aqi
+  # As the app shows it, 1-500, no unit
+  - platform: levoit
+    levoit: purifier
+    name: TVOC
+    type: tvoc
+  - platform: levoit
+    levoit: purifier
+    name: TVOC Level
+    type: tvoc_level
+  - platform: levoit
+    levoit: purifier
+    name: Self Clean Remaining
+    type: self_clean_remaining
+  - platform: levoit
+    levoit: purifier
+    name: Filter Life
+    type: filter_life_left
+  - platform: levoit
+    levoit: purifier
+    name: Current CADR
+    type: current_cadr
+
+binary_sensor:
+  - platform: levoit
+    levoit: purifier
+    name: Filter Low
+    type: filter_low
+  - platform: levoit
+    levoit: purifier
+    name: Self Clean Paused
+    type: self_clean_paused
+  - platform: levoit
+    levoit: purifier
+    name: Power Button Held
+    type: power_button_held
+
+button:
+  # Resets the ESP's filter count and, as the app does, the MCU's
+  - platform: levoit
+    levoit: purifier
+    name: Filter Reset
+    type: reset_filter_stats
+
+text_sensor:
+  - platform: levoit
+    levoit: purifier
+    name: MCU Version
+    type: mcu_version
+  - platform: levoit
+    levoit: purifier
+    name: ESP Version
+    type: esp_version
+  - platform: levoit
+    levoit: purifier
+    name: Model
+    type: model
+  - platform: levoit
+    levoit: purifier
+    name: Timer Duration
+    type: timer_duration_initial
+  - platform: levoit
+    levoit: purifier
+    name: Timer Remaining
+    type: timer_duration_remaining
