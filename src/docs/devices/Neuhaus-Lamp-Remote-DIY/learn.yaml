@@ -1,0 +1,12 @@
+# Step 1: buttons for learn mode, add them to config.yaml
+button:
+  - platform: template
+    name: "Learn start"
+    entity_category: config
+    on_press:
+      - neuhaus_remote.learn_start:
+  - platform: template
+    name: "Learn finish"
+    entity_category: config
+    on_press:
+      - neuhaus_remote.learn_finish:
