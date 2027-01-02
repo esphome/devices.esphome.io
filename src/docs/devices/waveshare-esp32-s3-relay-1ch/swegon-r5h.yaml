@@ -1,0 +1,53 @@
+# Example: Swegon CASA R5H (CASA-series) ventilation unit on the RS485 bus.
+# The UART in config.yaml runs at the Swegon Smart Modbus rate of 38400 8N1
+# and the unit answers at address 0x10.
+# Not every register exists on every model; unsupported ones stay unavailable.
+# Register list: https://serviceportal.swegon.com/fi/docs/MB_REG_FI
+# Addresses are Modbus PDU addresses; the Swegon register list numbers them
+# one higher (its 3x6203 is the supply air temperature at address 6202).
+
+modbus_controller:
+  - id: swegon
+    address: 0x10
+    modbus_id: modbus_bus
+    update_interval: 2s
+
+sensor:
+  - platform: modbus_controller
+    modbus_controller_id: swegon
+    id: swegon_supply_air_temperature
+    name: Supply Air Temperature
+    address: 6202
+    register_type: read
+    value_type: S_WORD  # signed tenths of a degree, e.g. -1 °C = -10
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: swegon
+    id: swegon_extract_air_temperature
+    name: Extract Air Temperature
+    address: 6203
+    register_type: read
+    value_type: S_WORD  # signed tenths of a degree, e.g. -1 °C = -10
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: swegon
+    id: swegon_supply_fan_rpm
+    name: Supply Fan RPM
+    address: 6304
+    register_type: read
+    value_type: U_WORD  # raw RPM (register list range 0-5000 1/min)
+    unit_of_measurement: "R/min"
+    state_class: measurement
+    accuracy_decimals: 0
