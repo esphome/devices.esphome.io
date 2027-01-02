@@ -1,0 +1,74 @@
+substitutions:
+  name: solbus-ahaon
+  friendly_name: SolBus Ahaon
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  variant: esp32c3
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+status_led:
+  pin: GPIO10
+
+uart:
+  id: vbus_uart
+  rx_pin: GPIO3          # V2: not inverted (V1 boards need inverted: true)
+  baud_rate: 9600
+
+vbus:
+  uart_id: vbus_uart
+
+# Example: Resol DeltaSol BS/2 HE (custom decoding, source 0x4720).
+# For a natively supported controller, replace this block with e.g.
+#   - platform: vbus
+#     model: deltasol_cs_plus
+#     temperature_1:
+#       name: "Collector Temperature"
+sensor:
+  - platform: vbus
+    model: custom
+    dest: 0x10
+    source: 0x4720
+    command: 0x100
+    sensors:
+      - name: "Collector Temperature"          # S1
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        accuracy_decimals: 1
+        lambda: return (int16_t)(x[4] | (x[5] << 8)) / 10.0;
+        filters:
+          - throttle: 60s
+      - name: "Cylinder Bottom Temperature"    # S2
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        accuracy_decimals: 1
+        lambda: return (int16_t)(x[6] | (x[7] << 8)) / 10.0;
+        filters:
+          - throttle: 60s
+      - name: "Cylinder Top Temperature"       # S3
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        accuracy_decimals: 1
+        lambda: return (int16_t)(x[8] | (x[9] << 8)) / 10.0;
+        filters:
+          - throttle: 60s
+      - name: "Solar Pump Operating Hours"
+        unit_of_measurement: "h"
+        state_class: total_increasing
+        accuracy_decimals: 0
+        lambda: return x[28] | (x[29] << 8);
+      - name: "Solar Pump Speed"
+        unit_of_measurement: "%"
+        state_class: measurement
+        accuracy_decimals: 0
+        lambda: return x[16];
