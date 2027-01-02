@@ -10,7 +10,7 @@
  * This file only styles:
  *   - the URL+Copy header strip above the code,
  *   - the loading/error placeholder colours,
- *   - the `<yaml-include-action>` Copy-!include button.
+ *   - the `<yaml-include-action>` Copy-package button.
  */
 
 remote-yaml-include {
@@ -106,7 +106,7 @@ remote-yaml-include pre.remote-yaml-body[data-state="error"] code * {
 }
 
 /* Sibling action emitted after every yaml code block — sits flush under the
- * code block, right-aligned, and copies the !include directive. */
+ * code block, right-aligned, and copies the packages snippet. */
 yaml-include-action {
   display: flex;
   justify-content: flex-end;

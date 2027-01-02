@@ -1,9 +1,13 @@
 // <yaml-include-action data-include="…"> — renders a small button that
-// copies an ESPHome `!include github://…@branch` (or `codeberg://…@branch` /
-// `gitlab://…@branch`) directive to the user's clipboard. The
+// copies a paste-ready `packages:` snippet (e.g.
+// `packages:\n  device: github://…@branch`) to the user's clipboard, so the
+// device's yaml can be pulled straight from its upstream repository. ESPHome
+// accepts the `github://` (also `codeberg://` / `gitlab://`) shorthand as a
+// package value; an `!include` of the same string is treated as a local
+// filename and fails, which is why the snippet uses the package form. The
 // remark-yaml-include build-time plugin emits one of these right after every
 // yaml code block that came from a `file=` fence, and after every `url=`
-// block whose URL can be expressed as such a directive.
+// block whose URL can be expressed as such a snippet.
 //
 // Loaded globally via Starlight's head config; plain ES2017+ to keep the
 // bundle tiny (no framework, no transpilation).
@@ -18,14 +22,14 @@
       if (this._wired) return;
       this._wired = true;
 
-      var directive = this.getAttribute("data-include") || "";
-      if (!directive) return;
+      var snippet = this.getAttribute("data-include") || "";
+      if (!snippet) return;
 
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "yaml-include-copy";
-      btn.title = directive;
-      btn.textContent = "Copy !include";
+      btn.title = snippet;
+      btn.textContent = "Copy package";
 
       var self = this;
       btn.addEventListener("click", function () {
@@ -34,9 +38,9 @@
           return;
         }
         navigator.clipboard
-          .writeText(directive)
+          .writeText(snippet)
           .then(function () {
-            self._flash(btn, "Copied !include");
+            self._flash(btn, "Copied");
           })
           .catch(function () {
             self._flash(btn, "Copy failed");
