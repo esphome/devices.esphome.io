@@ -285,6 +285,7 @@ must pass `esphome config`: `config.yaml` (and any file with its own `esphome: n
 merged onto `config.yaml`. Each is checked with the `logger:`, `api:`, `ota:` and Wi-Fi a user's config adds,
 where the files (or the local packages they include) don't already have them. The page must also import into the
 [ESPHome Device Builder](https://github.com/esphome/device-builder); the check prints why not.
+If the Device Builder already has a hand-written board with the page's name, the check shows a notice and passes.
 
 If you have inline yaml in an existing markdown page, extract it to files with `npm run extract-yaml -- <path>`.
 The script is idempotent — it leaves already-migrated fences alone and writes the first fence on each page as

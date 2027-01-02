@@ -156,6 +156,9 @@ into the ESPHome Device Builder; the check prints why not. Locally it needs `esp
 that has it installed (`pip install "<checkout>[esphome]"`); without them that check is skipped. Pass device folder
 names to check specific pages.
 
+When the Device Builder already has a hand-written board with the page's name, it keeps that board. The page then
+gets a notice instead of an import error, and this does not fail the PR.
+
 CI never runs code a page's yaml pulls in. A page whose configs use `external_components:`, a `packages:` entry
 that is not a local `!include`, a git source, an `!include` outside the device folder, or Python files in the
 folder gets a "Not validated" notice instead of either check; this does not fail the PR. Everything else runs in
