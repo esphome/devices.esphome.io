@@ -1,0 +1,24 @@
+esphome:
+  name: tuya-dy-ck400a-garage
+
+esp8266:
+  board: esp_wroom_02
+
+logger:
+
+uart:
+  rx_pin: GPIO13
+  tx_pin: GPIO15
+  baud_rate: 9600
+
+tuya:
+
+binary_sensor:
+  - platform: tuya
+    id: contact
+    sensor_datapoint: 101
+
+switch:
+  - platform: tuya
+    id: mcu_cover
+    switch_datapoint: 1

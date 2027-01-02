@@ -1,0 +1,9 @@
+cover:
+  - platform: template
+    device_class: garage
+    name: Garage Door
+    lambda: 'return id(contact).state ? COVER_OPEN : COVER_CLOSED;'
+    open_action:
+      switch.turn_on: mcu_cover
+    close_action:
+      switch.turn_off: mcu_cover
