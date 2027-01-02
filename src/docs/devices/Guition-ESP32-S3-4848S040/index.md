@@ -21,46 +21,58 @@ difficulty: 2
 
 ## Product description
 
-Available on [AliExpress](https://www.aliexpress.com/item/3256806115962222.html) at various vendors. It can be purchased
+Available on [AliExpress](https://www.aliexpress.com/item/1005008214679682.html) at various vendors. Can be purchased
 with or without the relay module, which does not fit into a standard EU round 60mm box.
 
-The device can also be powered through the black connector on the back. This connector does not provide
-reverse-polarity protection. **Check the polarity carefully before connecting power:** reversing 5 V and GND
-can permanently damage the device.
+[Documentation .zip](https://pan.jczn1688.com/directlink/1/ESP32%20module/4.0inch_ESP32-4848S040.zip)
+(schematics in `5-IO pin distribution`)
+
+The device can also be powered with 5 V through the black 8-pin connector (H1) on the back. This connector does not have
+reverse-polarity protection. **Check the polarity carefully before connecting power:** reversing 5 V and GND can
+permanently damage the device.
 
 ![Connector pinout](./guition-esp32-s3-4848s040-connector.jpg "Connector pinout")
 
-## Basic configuration
-
-This hardware configuration includes the display, touchscreen, and backlight. Add either the relay or speaker
-configuration below, as appropriate for your device.
+## Basic Config
 
 ```yaml file=config.yaml
 ```
 
-## Relay configuration
+The USB-C socket is connected to UART0 through a CH340C USB to serial converter, so the logger uses `UART0`.
 
-The relay outputs use GPIO40, GPIO2, and GPIO1. Do not combine this configuration with the speaker
-configuration below.
+## Relay Module
+
+The relay module connects to these pins. They are shared with the I2S audio amplifier, so the relays and the amplifier
+cannot be used at the same time.
+
+| Relay   | Pin    |
+| ------- | ------ |
+| Relay 1 | GPIO40 |
+| Relay 2 | GPIO2  |
+| Relay 3 | GPIO1  |
+
+Add this to the basic config if the relay module is fitted:
 
 ```yaml file=relays.yaml
 ```
 
-## Enabling the speaker
+## Speaker
 
-The display includes an NS4168 I²S class-D amplifier, but enabling it requires a hardware modification.
-The I²S signals are not connected to the ESP32-S3 pins by default.
+The board has an NS4168 I2S class-D amplifier and a speaker connector (P7), but the amplifier is not connected to the
+ESP32-S3 by default. To connect it, disconnect the device from power and move three 0-ohm resistors:
 
-With the device disconnected from power, move the 0-ohm resistors R25, R26, and R27 to the R21, R22,
-and R23 positions, respectively. This connects the amplifier's I²S inputs to GPIO1, GPIO2, and GPIO40.
-The modification disconnects those GPIOs from relays L1, L2, and L3, so those relays can no longer be used.
+| Pin    | Move from | Move to | Amplifier signal |
+| ------ | --------- | ------- | ---------------- |
+| GPIO40 | R25       | R21     | Data (DIN)       |
+| GPIO2  | R26       | R22     | LRCLK            |
+| GPIO1  | R27       | R23     | BCLK             |
+
+This disconnects the pins from the relay module, so the relays can no longer be used.
 
 See the [hardware description and photos](https://michiel.vanderwulp.be/domotica/Modules/SmartDisplay-ESP32-S3-4.0inch/)
-for details. Component positions may vary between board revisions; check the markings and photos for your
-board before soldering. If you are unfamiliar with surface-mount soldering, ask someone experienced to do
-the modification.
+for details. Component positions may vary between board revisions, so check the markings on your board before soldering.
 
-After the hardware modification, use this speaker configuration instead of the relay configuration:
+After the modification, add this to the basic config instead of the relay config:
 
 ```yaml file=speaker.yaml
 ```

@@ -1,16 +1,13 @@
 switch:
   - platform: gpio
+    id: id_relay_1
     name: Relay 1
-    pin:
-      number: GPIO40
-      inverted: true
+    pin: GPIO40
   - platform: gpio
+    id: id_relay_2
     name: Relay 2
-    pin:
-      number: GPIO2
-      inverted: true
+    pin: GPIO2
   - platform: gpio
+    id: id_relay_3
     name: Relay 3
-    pin:
-      number: GPIO1
-      inverted: true
+    pin: GPIO1
