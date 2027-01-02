@@ -1,0 +1,70 @@
+substitutions:
+  name: alpstuga
+  friendly_name: ALPSTUGA
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: seeed_xiao_esp32c3
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ap: {}
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/tuct/alpstuga-esphome
+      ref: 1d25be1dc04ba421e2392d722ed6e929ee5c2c4f
+      path: esphome/components
+    components: [star_injector]
+
+# XIAO ESP32-C3 on the I2C bus between the ALPSTUGA's MCU and its SEN63C sensor:
+# D5 (GPIO7) = SDA, D4 (GPIO6) = SCL, plus GND and 5 V. No extra pull-ups.
+star_injector:
+  id: star
+  sda_pin: GPIO7
+  scl_pin: GPIO6
+  # STAR slot 2: IKEA's firmware uses slots 0 and 1, and the slots add up
+  slot: 2
+  # Measured with the XIAO installed and the case closed (the XIAO adds heat too)
+  offset: -5.0
+  time_constant: 1500s
+  # Decoded from the MCU's own reads (~every 10 s): no extra bus traffic
+  pm_1_0:
+    name: PM1.0
+  pm_2_5:
+    name: PM2.5
+  pm_4_0:
+    name: PM4.0
+  pm_10_0:
+    name: PM10
+  humidity:
+    name: Humidity
+  temperature:
+    name: Temperature
+  co2:
+    name: CO2
+  written_offset:
+    name: Offset in sensor
+  last_result:
+    name: STAR last result
+  writes:
+    name: STAR writes
+  write_failures:
+    name: STAR write failures
+  host_offset_slot_0:
+    name: IKEA offset slot 0
+  host_offset_slot_1:
+    name: IKEA offset slot 1
+  host_resets:
+    name: Sensor resets by MCU
+  bus_transactions:
+    name: Bus transactions seen
+  frame_errors:
+    name: Sniffer frame errors
