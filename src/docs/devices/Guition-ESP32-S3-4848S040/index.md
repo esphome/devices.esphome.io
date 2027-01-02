@@ -27,6 +27,10 @@ with or without the relay module, which does not fit into a standard EU round 60
 [Documentation .zip](https://pan.jczn1688.com/directlink/1/ESP32%20module/4.0inch_ESP32-4848S040.zip)
 (schematics in `5-IO pin distribution`)
 
+For a more detailed guide, including the board pinout,
+ESPHome configuration and hardware notes, see the
+[Embedded Nerd Guition ESP32-S3-4848S040 guide](https://embeddednerd.com/guition-esp32-s3-4848s040-pinout-esphome/).
+
 The device can also be powered with 5 V through the black 8-pin connector (H1) on the back. This connector does not have
 reverse-polarity protection. **Check the polarity carefully before connecting power:** reversing 5 V and GND can
 permanently damage the device.
