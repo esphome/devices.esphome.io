@@ -117,12 +117,25 @@ Motor H-bridge states (GPIO19 / GPIO17 / GPIO18):
 
 The stock firmware uses the countdown timer of the RTC as a 60-minute watchdog: when it runs out, the board loses power
 (confirmed on V1.3 and Revision B boards). The RTC is backed by a battery, so the timer can stay armed after flashing
-and restart the feeder every hour. `config.yaml` turns it off at boot.
+and restart the feeder every hour. `config.yaml` turns it off at boot. Option 2 below does not use `config.yaml`: it
+restarts the countdown every minute, or stops it.
 
 ### Restarts when a feed starts
 
 If the feeder restarts now and then when a feed starts, try another 5V power adapter first. On one unit the board lost
 power at motor start while the supply voltage looked normal, and another adapter fixed it.
+
+## Choosing a firmware
+
+Both options use the same hardware and wiring. Install one of them, not both:
+
+- **[Option 1](#option-1-stock-like-behaviour)** follows the stock firmware closely, with a schedule of 24 hourly slots.
+  It is made of `config.yaml` and `feeder.yaml`.
+- **[Option 2](#option-2-scheduled-meals)** has eight meals at any time of day, and can save power on batteries. It is
+  complete on its own and does not use `config.yaml`.
+
+Both send the events `esphome.feeder_food_dispensed`, `esphome.feeder_food_low` and `esphome.feeder_fault`, so the same
+Home Assistant automations work with either.
 
 ## Hardware configuration
 
@@ -131,7 +144,7 @@ The hardware: pins, motor outputs, sensors, ADCs and the RTC. Add your own `wifi
 ```yaml file=config.yaml
 ```
 
-## Feeding logic
+## Option 1: stock-like behaviour
 
 `feeder.yaml` goes on top of `config.yaml` and makes the feeder behave like the stock firmware. It works offline: the
 schedule runs from the RTC, which is set from Home Assistant or SNTP. The motor controller is pulled as an external
@@ -172,6 +185,56 @@ Home Assistant events, for automations and notifications:
 
 A ready-to-use config that pulls both files and only needs your secrets is in the [project
 repository](https://github.com/Triskae/esphome-petkit-element-solo#quick-start).
+
+## Option 2: scheduled meals
+
+[esphome-petkit-solo](https://github.com/Oinq/esphome-petkit-solo) by [Oinq](https://github.com/Oinq) stores eight meals
+on the feeder, each with its own time, portions and on/off switch. They keep running when Home Assistant or the network
+is down. The repository also has a factory image, an optional web page for use without Home Assistant, an optional
+Bluetooth proxy, tests for the motor, schedule and power saving logic, and Home Assistant alert examples.
+
+Add it to your own configuration as a package, next to your `wifi:`, `api:` and `ota:`. The `battery` line is optional:
+
+```yaml inline
+packages:
+  petkit_solo: github://Oinq/esphome-petkit-solo/petkit-solo.yaml@v0.6.3
+  battery: github://Oinq/esphome-petkit-solo/packages/battery.yaml@v0.6.3
+```
+
+Meals are off on a new device: set the times and portions in Home Assistant, then switch them on. The time zone comes
+from Home Assistant and is saved on the feeder. Set the `timezone` substitution if you do not use Home Assistant.
+
+- **Meals:** `Skip next meal` skips one meal, `Pause meals` stops them all until it is switched off. If the outlet is
+  covered at meal time, the meal waits up to an hour.
+- **Daylight saving:** a meal at a time that is skipped that night (2:30) is served an hour later on the clock (3:30). A
+  time that comes twice is served once.
+- **Manual feeding:** `Feed now`, `Cancel feed`, and the Home Assistant action `esphome.<name>_feed` with `portions` (at
+  most 6 per request). A short press of the feed button feeds, or cancels a running feed. Holding it feeds while held.
+- **Motor protection:** the motor stops on the rotation sensor, after 10 seconds without a pulse, or after 90 seconds in
+  total.
+- **Jam handling:** if the motor current stays too high, the motor stops, turns back once and tries again: twice by
+  default, up to five times. Repeated turns do not count as portions. Every jam sends the event `esphome.feeder_jam`,
+  also when it cleared by itself: check the amount in the bowl.
+- **Results:** `Last feed result` and `Last fault` report every feed. `Food possibly empty` turns on when a portion
+  showed no food at the outlet.
+- **Food totals:** portions today, and food per day and month in grams, estimated from `Grams per portion`.
+- **Reminders** to replace the desiccant and to clean the feeder.
+- **Restart if the firmware hangs:** the clock chip restarts the feeder after 10 minutes without a sign of life.
+- **Battery saving** (the `battery` package): after a minute without mains power the feeder sleeps between meals. It
+  wakes a minute before each one, and connects to Home Assistant once an hour and at every meal.
+- **Off by default:** feeding beep, button beep, food low alarm, child lock, and blocking feeds on a power fault.
+
+Tested on two Revision B units: single and scheduled feeds with food, skipping, pausing, cancelling, a restart during a
+feed and a covered outlet. Battery saving was tested on one unit with a simulated power cut: it slept, woke and served a
+meal on time.
+
+**Not tested yet:** real batteries and how long they last, a real jam and a real clock change (simulated only), a real
+firmware hang, a meal waiting for the outlet, the button gestures, the clock chip without network and the beeps.
+
+The main package, version 0.6.3:
+
+```yaml url=https://github.com/Oinq/esphome-petkit-solo/blob/v0.6.3/petkit-solo.yaml
+```
 
 ## Disclaimer
 
