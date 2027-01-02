@@ -1,0 +1,12 @@
+output:
+  - platform: gpio
+    id: rf_led
+    pin:
+      number: GPIO2
+      inverted: true
+
+remote_transmitter:
+  on_transmit:
+    - output.turn_on: rf_led
+  on_complete:
+    - output.turn_off: rf_led
