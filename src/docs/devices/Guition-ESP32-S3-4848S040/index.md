@@ -23,6 +23,10 @@ difficulty: 2
 
 Available on [AliExpress](https://www.aliexpress.com/item/1005008214679682.html) at various vendors. Can be purchased
 with or without the relay module, which does not fit into a standard EU round 60mm box.
+Wall mounting plates for the relayless version to be used easily in EU are available for 3D printing:
+[example1](https://www.printables.com/model/1440541-guition-esp32-s3-4848s040-eu-wall-mount)
+[example2](https://www.printables.com/model/1388933-guition-esp32s3-4-display-eu-wall-mount)
+[example3](https://www.printables.com/model/1257111-guition-4-esp32-s3-lvgl).
 
 [Documentation .zip](https://pan.jczn1688.com/directlink/1/ESP32%20module/4.0inch_ESP32-4848S040.zip)
 (schematics in `5-IO pin distribution`)
