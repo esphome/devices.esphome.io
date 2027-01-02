@@ -1,0 +1,45 @@
+esphome:
+  name: cleverio-gp120
+  friendly_name: Cleverio GP120
+
+bk72xx:
+  board: generic-bk7231n-qfn32-tuya
+
+logger:
+
+wifi:
+  # Fallback hotspot if the Wi-Fi connection fails
+  ap:
+
+binary_sensor:
+  - platform: gpio
+    id: button_1
+    internal: true
+    pin:
+      number: P6
+      inverted: true
+      mode: INPUT_PULLUP
+    filters:
+      - delayed_on: 20ms
+    on_press:
+      - switch.toggle: relay
+
+switch:
+  - platform: gpio
+    id: relay
+    name: Outlet
+    device_class: outlet
+    pin: P24
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - light.turn_on: status
+    on_turn_off:
+      - light.turn_off: status
+
+light:
+  - platform: status_led
+    id: status
+    internal: true
+    pin:
+      number: P26
+      inverted: true
