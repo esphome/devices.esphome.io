@@ -1,0 +1,13 @@
+esphome:
+  name: esp32-ai
+  friendly_name: ESP32 AI
+
+esp32:
+  variant: esp32
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ap:
