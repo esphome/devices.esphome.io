@@ -1,0 +1,22 @@
+esphome:
+  name: esp32-p4-nano
+
+esp32:
+  # For chips before revision 3. Use esp32-p4_r3-evboard for revision 3 and later.
+  board: esp32-p4-evboard
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: UART0
+
+ethernet:
+  type: IP101
+  mdc_pin: GPIO31
+  mdio_pin: GPIO52
+  power_pin: GPIO51
+  clk:
+    mode: CLK_EXT_IN
+    pin: GPIO50
+  phy_addr: 1

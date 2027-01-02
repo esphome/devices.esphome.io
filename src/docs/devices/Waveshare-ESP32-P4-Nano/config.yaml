@@ -1,0 +1,27 @@
+esphome:
+  name: esp32-p4-nano
+
+esp32:
+  # For chips before revision 3. Use esp32-p4_r3-evboard for revision 3 and later.
+  board: esp32-p4-evboard
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: UART0
+
+# The ESP32-C6 provides Wi-Fi and Bluetooth
+esp32_hosted:
+  active_high: true
+  variant: ESP32C6
+  reset_pin: GPIO54
+  cmd_pin: GPIO19
+  clk_pin: GPIO18
+  d0_pin: GPIO14
+  d1_pin: GPIO15
+  d2_pin: GPIO16
+  d3_pin: GPIO17
+
+wifi:
+  ap:
