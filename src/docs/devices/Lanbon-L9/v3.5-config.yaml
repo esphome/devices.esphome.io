@@ -1,0 +1,202 @@
+# Hardware-only base configuration for Lanbon L9 board revision L9-HS_CB_V3.5
+# (ESP32-D0WD-V3 / ESP32-WROVER-IE, Quad PSRAM).
+
+esphome:
+  name: lanbon-l9
+  friendly_name: Lanbon L9
+  on_boot:
+    priority: -100
+    then:
+      # Stock firmware initializes the XBR818 radar ~8.7 s after app start.
+      - delay: 8s
+      - script.execute: xbr818_init
+      - if:
+          condition:
+            binary_sensor.is_on: proximity_sensor
+          then:
+            - light.turn_on: display_backlight
+
+esp32:
+  board: esp-wrover-kit
+  framework:
+    type: esp-idf
+    advanced:
+      flash_chip: generic
+      minimum_chip_revision: "3.1"
+      sram1_as_iram: true
+
+psram:
+  mode: quad
+  speed: 80MHz
+
+logger:
+  level: INFO
+  baud_rate: 115200
+  hardware_uart: UART0
+
+wifi:
+  ap: {}
+
+output:
+  - platform: ledc
+    id: lcd_backlight_output
+    pin:
+      number: GPIO21
+      inverted: false
+
+light:
+  - platform: monochromatic
+    id: display_backlight
+    name: "Display Backlight"
+    output: lcd_backlight_output
+    restore_mode: ALWAYS_ON
+    default_transition_length: 250ms
+
+spi:
+  id: display_spi
+  clk_pin: GPIO26
+  mosi_pin: GPIO14
+
+display:
+  - platform: mipi_spi
+    id: my_display
+    model: ST7789V
+    spi_id: display_spi
+    bus_mode: single
+    dc_pin: GPIO27
+    cs_pin: GPIO25
+    # Do NOT set reset_pin to GPIO4 — GPIO4 is the I2C SDA line.
+    dimensions:
+      width: 170
+      height: 320
+      offset_width: 35
+      offset_height: 0
+    invert_colors: true
+    show_test_card: true
+    data_rate: 40MHz
+    color_depth: 16BIT
+    color_order: BGR
+    auto_clear_enabled: false
+    update_interval: 250ms
+
+i2c:
+  - id: touchscreen_i2c
+    sda: GPIO4
+    scl:
+      number: GPIO0
+      ignore_strapping_warning: true
+    frequency: 50kHz
+
+touchscreen:
+  - platform: ft63x6
+    id: my_touchscreen
+    display: my_display
+    i2c_id: touchscreen_i2c
+    calibration:
+      x_min: 0
+      y_min: 0
+      x_max: 169
+      y_max: 319
+    on_release:
+      - script.execute: touch_wake_timeout
+
+binary_sensor:
+  - platform: gpio
+    id: proximity_sensor
+    name: "Proximity Sensor"
+    pin:
+      number: GPIO15
+      ignore_strapping_warning: true
+      mode:
+        input: true
+        pullup: false
+        pulldown: true
+    device_class: occupancy
+    filters:
+      - delayed_on: 100ms
+      - delayed_off: 10s
+    on_press:
+      - light.turn_on: display_backlight
+    on_release:
+      - if:
+          condition:
+            not:
+              script.is_running: touch_wake_timeout
+          then:
+            - light.turn_off: display_backlight
+
+switch:
+  - platform: gpio
+    id: relay_1
+    name: "Relay 1"
+    pin: GPIO32
+    restore_mode: ALWAYS_OFF
+
+  - platform: gpio
+    id: relay_2
+    name: "Relay 2"
+    pin: GPIO33
+    restore_mode: ALWAYS_OFF
+
+script:
+  # Keeps the backlight on for at least 15 s after touch so radar delayed_off
+  # cannot blank the screen right after a tap.
+  - id: touch_wake_timeout
+    mode: restart
+    then:
+      - light.turn_on: display_backlight
+      - delay: 15s
+      - if:
+          condition:
+            binary_sensor.is_off: proximity_sensor
+          then:
+            - light.turn_off: display_backlight
+
+  # Stock-equivalent XBR818 init sequence captured from I2C at boot.
+  # Register 0x23 must be 0xC0 so detection routes to INT_IRQ (GPIO15).
+  - id: xbr818_init
+    mode: restart
+    then:
+      - lambda: |-
+          auto wreg = [](uint8_t reg, uint8_t val) -> bool {
+            uint8_t buf[2] = {reg, val};
+            for (int a = 0; a < 5; a++) {
+              if (id(touchscreen_i2c).write(0x71, buf, 2) == esphome::i2c::ERROR_OK) return true;
+              delayMicroseconds(500);
+            }
+            return false;
+          };
+          auto rreg = [](uint8_t reg, uint8_t *out) -> bool {
+            for (int a = 0; a < 5; a++) {
+              if (id(touchscreen_i2c).write_readv(0x71, &reg, 1, out, 1) == esphome::i2c::ERROR_OK) return true;
+              delayMicroseconds(500);
+            }
+            return false;
+          };
+
+          uint8_t probe = 0xFF;
+          bool ok = rreg(0x23, &probe);
+          ok &= wreg(0x23, 0xC0);   // IO_VAL=t3_int_irq, INT_IRQ=io_value_out
+          ok &= wreg(0x02, 0x8C);
+          ok &= wreg(0x03, 0x30);   // RF power: TPOWER_0 (max) + mixer trim 3
+          ok &= wreg(0x04, 0xA0);   // PSM_CONTINUOUS (not pulsed)
+          ok &= wreg(0x1C, 0x55);
+          ok &= wreg(0x0B, 0x12);
+          ok &= wreg(0x2A, 0x0C);
+          ok &= wreg(0x11, 0x85);
+          ok &= wreg(0x12, 0x10);
+          ok &= wreg(0x1D, 0x80);   // DELAY_TIME 0x003E80 = 16000 -> 0.500 s
+          ok &= wreg(0x1E, 0x3E);
+          ok &= wreg(0x1F, 0x00);
+          ok &= wreg(0x20, 0x00);   // LOCK_TIME  0x00FA00 = 64000 -> 2.000 s
+          ok &= wreg(0x21, 0xFA);
+          ok &= wreg(0x22, 0x00);
+          ok &= wreg(0x24, 0x60);
+          ok &= wreg(0x1A, 0x00);   // THRESHOLD_NOISE 0x0200 = 512
+          ok &= wreg(0x1B, 0x02);
+          ok &= wreg(0x13, 0x61);   // I2C_OUT
+          ok &= wreg(0x18, 0x00);   // Threshold 0x0300 (768, Medium)
+          ok &= wreg(0x19, 0x03);
+          ok &= wreg(0x0E, 70);     // Ambient-light gate threshold
+
+          ESP_LOGI("xbr818", "INIT:%s probe=%02X", ok ? "OK" : "FAIL", probe);
