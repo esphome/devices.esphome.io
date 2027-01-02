@@ -1,0 +1,52 @@
+binary_sensor:
+  # the button toggles the main relay
+  - platform: copy
+    id: button_toggles_relay
+    source_id: button
+    internal: true
+    on_press:
+      then:
+        - switch.toggle: main_relay
+  - platform: status
+    name: "Status"
+
+switch:
+  # virtual switch to represent the main relay
+  # as far as I know, we have no way to confirm the real state
+  - platform: template
+    id: main_relay
+    name: "Main Relay"
+    turn_on_action:
+      - switch.turn_on: main_relay_on
+      - switch.turn_on: red_led
+    turn_off_action:
+      - switch.turn_on: main_relay_off
+      - switch.turn_off: red_led
+    assumed_state: true
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+climate:
+  - platform: thermostat
+    name: "Climate"
+    sensor: temperature
+    default_preset: Home
+    preset:
+      - name: Home
+        default_target_temperature_low: 21 °C
+        mode: heat
+    min_heating_off_time: 300s
+    min_heating_run_time: 300s
+    min_idle_time: 30s
+    heat_action:
+      - switch.turn_on: main_relay
+    idle_action:
+      - switch.turn_off: main_relay
+    heat_deadband: 0.5  # how many degrees can we go under the temp before starting to heat
+    heat_overrun: 0.5  # how many degrees can we go over the temp before stopping
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+      disabled_by_default: true
