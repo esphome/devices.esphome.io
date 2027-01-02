@@ -27,7 +27,10 @@ Tuya Cloudcutter was [not able to work for this device](https://github.com/tuya-
 (with firmware v1.0.15). If your device has an older firmware, it may be worth a try.
 
 This device is powered by a [CBU](https://docs.libretiny.eu/boards/cbu) board (BK7231N), you can read
-[LibreTiny's instructions](https://docs.libretiny.eu/docs/platform/beken-72xx/) on how to flash it.
+[LibreTiny's instructions](https://docs.libretiny.eu/docs/platform/beken-72xx/) on how to flash it. 
+
+Edit: Tuya updated the breaker, that now comes with a [T1-U-HL](https://docs.libretiny.eu/boards/t1-u/) board.
+Flashing is the same, but you need to change the board in the yaml.
 
 Disassembling this device is simple, provided you find a way to remove the golden tubes. Here is one way:
 
@@ -53,7 +56,7 @@ esphome:
   min_version: 2024.12.0
 
 bk72xx:
-  board: cbu
+  board: cbu # or t1-u
 
 logger:
 
