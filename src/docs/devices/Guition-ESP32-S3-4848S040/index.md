@@ -27,6 +27,10 @@ with or without the relay module, which does not fit into a standard EU round 60
 [Documentation .zip](https://pan.jczn1688.com/directlink/1/ESP32%20module/4.0inch_ESP32-4848S040.zip)
 (schematics in `5-IO pin distribution`)
 
+The device can also be powered with 5 V through the black 8-pin connector (H1) on the back. This connector does not have
+reverse-polarity protection. **Check the polarity carefully before connecting power:** reversing 5 V and GND can
+permanently damage the device.
+
 ![Connector pinout](./guition-esp32-s3-4848s040-connector.jpg "Connector pinout")
 
 ## Basic Config
@@ -50,4 +54,25 @@ cannot be used at the same time.
 Add this to the basic config if the relay module is fitted:
 
 ```yaml file=relays.yaml
+```
+
+## Speaker
+
+The board has an NS4168 I2S class-D amplifier and a speaker connector (P7), but the amplifier is not connected to the
+ESP32-S3 by default. To connect it, disconnect the device from power and move three 0-ohm resistors:
+
+| Pin    | Move from | Move to | Amplifier signal |
+| ------ | --------- | ------- | ---------------- |
+| GPIO40 | R25       | R21     | Data (DIN)       |
+| GPIO2  | R26       | R22     | LRCLK            |
+| GPIO1  | R27       | R23     | BCLK             |
+
+This disconnects the pins from the relay module, so the relays can no longer be used.
+
+See the [hardware description and photos](https://michiel.vanderwulp.be/domotica/Modules/SmartDisplay-ESP32-S3-4.0inch/)
+for details. Component positions may vary between board revisions, so check the markings on your board before soldering.
+
+After the modification, add this to the basic config instead of the relay config:
+
+```yaml file=speaker.yaml
 ```
