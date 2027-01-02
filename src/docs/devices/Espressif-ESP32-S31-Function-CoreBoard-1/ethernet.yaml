@@ -1,0 +1,5 @@
+ethernet:
+  type: YT8531
+  mdc_pin: GPIO5
+  mdio_pin: GPIO6
+  power_pin: GPIO7
