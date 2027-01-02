@@ -1,0 +1,48 @@
+esphome:
+  name: tuya-ir-blaster
+  friendly_name: Tuya IR Blaster
+
+bk72xx:
+  board: t1-3s
+
+logger:
+
+wifi:
+  # Fallback hotspot until Wi-Fi credentials are configured
+  ap:
+
+remote_transmitter:
+  id: ir_tx
+  pin: P24
+  carrier_duty_percent: 50%
+  non_blocking: true
+
+remote_receiver:
+  id: ir_rx
+  pin:
+    number: P23
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  dump: all
+  tolerance: 25%
+  idle: 10ms
+
+status_led:
+  pin:
+    number: P26
+    inverted: false
+
+binary_sensor:
+  - platform: gpio
+    id: reset_button
+    name: Reset Button
+    pin:
+      number: P6
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_on_off: 30ms
