@@ -1,0 +1,37 @@
+binary_sensor:
+  - platform: template
+    name: "SW1"
+    id: sw1
+
+  - platform: template
+    name: "SW2"
+    id: sw2
+
+  - platform: template
+    name: "SW3"
+    id: sw3
+
+  - platform: template
+    name: "SW4"
+    id: sw4
+
+  - platform: template
+    name: "SW5"
+    id: sw5
+
+interval:
+  - interval: 50ms
+    then:
+      - lambda: |-
+          id(mux_a).turn_on();
+          id(mux_b).turn_off();
+          delay(1);
+          id(sw4).publish_state(gpio_get_level(GPIO_NUM_36) == 0);
+
+          id(mux_a).turn_off();
+          id(mux_b).turn_on();
+          delay(1);
+          id(sw1).publish_state(gpio_get_level(GPIO_NUM_36) == 0);
+          id(sw2).publish_state(gpio_get_level(GPIO_NUM_37) == 0);
+          id(sw3).publish_state(gpio_get_level(GPIO_NUM_38) == 0);
+          id(sw5).publish_state(gpio_get_level(GPIO_NUM_39) == 0);
