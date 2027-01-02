@@ -1,0 +1,146 @@
+esphome:
+  name: sp-esp32-s3-1-28-box
+  friendly_name: "SP-ESP32-S3-1.28-BOX"
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+spi:
+  - id: spi_bus
+    clk_pin: GPIO4
+    mosi_pin: GPIO2
+
+display:
+  - platform: mipi_spi
+    spi_id: spi_bus
+    model: GC9A01A
+    data_rate: 80MHz
+    cs_pin: GPIO5
+    dc_pin: GPIO47
+    reset_pin: GPIO38
+    invert_colors: true
+    dimensions: 240x240
+    transform:
+      mirror_x: true
+      mirror_y: false
+      swap_xy: false
+    id: lcd_display
+
+i2c:
+  - id: i2c_touch
+    sda: GPIO11
+    scl: GPIO7
+    scan: false
+    frequency: 400kHz
+  - id: i2c_audio
+    sda: GPIO15
+    scl: GPIO14
+    scan: false
+    frequency: 400kHz
+
+touchscreen:
+  - platform: cst816
+    id: touch_cst816
+    i2c_id: i2c_touch
+    display: lcd_display
+    interrupt_pin: GPIO12
+    reset_pin: GPIO6
+
+output:
+  - platform: ledc
+    pin:
+      number: GPIO42
+      inverted: true
+    frequency: 1000Hz
+    id: backlight_pwm
+
+light:
+  - platform: monochromatic
+    output: backlight_pwm
+    name: "Display Backlight"
+    id: display_backlight
+    default_transition_length: 250ms
+
+audio_dac:
+  - platform: es8311
+    id: es8311_dac
+    i2c_id: i2c_audio
+    address: 0x18
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    use_mclk: true
+    use_microphone: false
+    mic_gain: 36DB
+
+i2s_audio:
+  - id: i2s_bus
+    i2s_mclk_pin: GPIO16
+    i2s_bclk_pin: GPIO9
+    i2s_lrclk_pin:
+      number: GPIO45
+      ignore_strapping_warning: true
+    full_duplex: true
+
+microphone:
+  - platform: i2s_audio
+    id: mic_hardware
+    i2s_audio_id: i2s_bus
+    adc_type: external
+    i2s_din_pin: GPIO10
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: left
+
+speaker:
+  - platform: i2s_audio
+    id: speaker_hardware
+    i2s_audio_id: i2s_bus
+    i2s_dout_pin: GPIO8
+    dac_type: external
+    audio_dac: es8311_dac
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: mono
+
+sensor:
+  - platform: adc
+    pin: GPIO1
+    name: "Battery Voltage"
+    id: battery_voltage
+    attenuation: 12db
+    update_interval: 60s
+    filters:
+      - multiply: 2.0
+
+binary_sensor:
+  - platform: gpio
+    pin: GPIO41
+    name: "Charging Status"
+    id: battery_charging
+    device_class: battery_charging
+  - platform: gpio
+    pin:
+      number: GPIO0
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    name: "BOOT Button"
+    id: boot_button
+
+switch:
+  - platform: gpio
+    pin:
+      number: GPIO46
+      ignore_strapping_warning: true
+    name: "Speaker Amplifier"
+    id: speaker_amp_enable
+    restore_mode: RESTORE_DEFAULT_OFF
