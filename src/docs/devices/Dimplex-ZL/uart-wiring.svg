@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" font-family="Helvetica, Arial, sans-serif">
+  <title>Direct UART wiring between the Dimplex ZL internal headers and an ESP8266</title>
+
+  <!-- White halo behind texts: keeps labels readable on dark page backgrounds -->
+  <g paint-order="stroke" stroke="#ffffff" stroke-width="3" stroke-linejoin="round">
+
+  <text x="450" y="32" text-anchor="middle" font-size="18" font-weight="bold" fill="#1a202c">Direct UART wiring - Dimplex ZL <tspan dy="-3">&#8596;</tspan><tspan dy="3"> ESP8266 (no interface PCB)</tspan></text>
+
+  <!-- ===== 3-pin header ===== -->
+  <rect x="50" y="70" width="150" height="170" rx="6" fill="#f0fff4" stroke="#38a169" stroke-width="2"/>
+  <text x="125" y="60" text-anchor="middle" font-size="14" font-weight="bold" fill="#276749">3-pin header</text>
+
+  <circle cx="200" cy="110" r="5" fill="#38a169" stroke="none"/>
+  <text x="75" y="115" font-size="13" font-weight="bold" fill="#276749">TX</text>
+  <text x="75" y="131" font-size="10" fill="#2f855a" opacity="0.75">PA5 / UART1_TX</text>
+
+  <circle cx="200" cy="165" r="5" fill="#38a169" stroke="none"/>
+  <text x="75" y="170" font-size="13" font-weight="bold" fill="#276749">RX</text>
+  <text x="75" y="186" font-size="10" fill="#2f855a" opacity="0.75">PA4 / UART1_RX</text>
+
+  <circle cx="200" cy="215" r="5" fill="#38a169" stroke="none"/>
+  <text x="75" y="220" font-size="13" font-weight="bold" fill="#276749">GND</text>
+
+  <!-- ===== 4-pin header ===== -->
+  <rect x="50" y="300" width="150" height="170" rx="6" fill="#fffaf0" stroke="#dd6b20" stroke-width="2"/>
+  <text x="125" y="490" text-anchor="middle" font-size="14" font-weight="bold" fill="#7b341e">4-pin header (debug / power)</text>
+
+  <circle cx="200" cy="330" r="5" fill="#dd6b20" stroke="none"/>
+  <text x="75" y="335" font-size="12" font-weight="bold" fill="#7b341e">NRST</text>
+  <circle cx="200" cy="365" r="5" fill="#dd6b20" stroke="none"/>
+  <text x="75" y="370" font-size="12" font-weight="bold" fill="#7b341e">GND</text>
+  <circle cx="200" cy="400" r="5" fill="#dd6b20" stroke="none"/>
+  <text x="75" y="405" font-size="12" font-weight="bold" fill="#7b341e">SWIM</text>
+  <circle cx="200" cy="435" r="5" fill="#dd6b20" stroke="none"/>
+  <text x="75" y="440" font-size="12" font-weight="bold" fill="#7b341e">VDD</text>
+
+  <!-- ===== ESP8266 ===== -->
+  <rect x="720" y="70" width="140" height="340" rx="8" fill="#ebf8ff" stroke="#3182ce" stroke-width="2"/>
+  <text x="790" y="95" text-anchor="middle" font-size="16" font-weight="bold" fill="#2c5282">ESP8266</text>
+  <text x="790" y="113" text-anchor="middle" font-size="11" fill="#718096">WittyCloud module</text>
+
+  <circle cx="720" cy="190" r="5" fill="#3182ce" stroke="none"/>
+  <text x="845" y="183" text-anchor="end" font-size="13" font-weight="bold" fill="#2b6cb0">RX</text>
+  <text x="845" y="197" text-anchor="end" font-size="10" fill="#2b6cb0" opacity="0.75">GPIO3 (UART0 RX)</text>
+
+  <circle cx="720" cy="255" r="5" fill="#3182ce" stroke="none"/>
+  <text x="845" y="248" text-anchor="end" font-size="13" font-weight="bold" fill="#2b6cb0">TX</text>
+  <text x="845" y="262" text-anchor="end" font-size="10" fill="#2b6cb0" opacity="0.75">GPIO1 (UART0 TX)</text>
+
+  <circle cx="720" cy="330" r="5" fill="#dd6b20" stroke="none"/>
+  <text x="845" y="323" text-anchor="end" font-size="13" font-weight="bold" fill="#7b341e">VDD</text>
+  <text x="845" y="337" text-anchor="end" font-size="9" fill="#7b341e" opacity="0.75">5 V in (regulator)</text>
+
+  <circle cx="720" cy="385" r="5" fill="#4a5568" stroke="none"/>
+  <text x="845" y="378" text-anchor="end" font-size="13" font-weight="bold" fill="#2d3748">GND</text>
+
+  <!-- ===== Wire 1: unit TX -> ESP RX (green) ===== -->
+  <path d="M 205 110 H 560 Q 600 110 600 150 V 175 Q 600 190 620 190 H 715" fill="none" stroke="#38a169" stroke-width="2.5"/>
+  <text x="455" y="100" text-anchor="middle" font-size="11" font-weight="bold" fill="#276749">unit TX <tspan dy="-2">&#8594;</tspan><tspan dy="2"> ESP RX</tspan></text>
+
+  <!-- ===== Wire 2: unit RX <- ESP TX (green) ===== -->
+  <path d="M 205 165 H 500 Q 540 165 540 205 V 240 Q 540 255 560 255 H 715" fill="none" stroke="#38a169" stroke-width="2.5"/>
+  <text x="470" y="218" text-anchor="middle" font-size="11" font-weight="bold" fill="#276749">unit RX <tspan dy="-2">&#8592;</tspan><tspan dy="2"> ESP TX</tspan></text>
+
+  <!-- ===== Wire 3: GND (gray) ===== -->
+  <path d="M 205 215 H 360 Q 400 215 400 255 V 370 Q 400 385 420 385 H 715" fill="none" stroke="#4a5568" stroke-width="2.5"/>
+  <text x="470" y="378" text-anchor="middle" font-size="11" font-weight="bold" fill="#4a5568">GND - common ground</text>
+
+  <!-- ===== Wire 4: VDD -> ESP 5V (orange) ===== -->
+  <path d="M 205 435 H 600 Q 640 435 640 400 V 345 Q 640 330 660 330 H 715" fill="none" stroke="#dd6b20" stroke-width="2.5"/>
+  <text x="505" y="428" text-anchor="middle" font-size="11" font-weight="bold" fill="#7b341e">5 V supply</text>
+
+  <!-- ===== Notes ===== -->
+  <text x="125" y="255" text-anchor="middle" font-size="10" fill="#2f855a" opacity="0.75">TX/RX are crossed</text>
+  <text x="125" y="455" text-anchor="middle" font-size="10" fill="#7b341e" opacity="0.75">VDD can power the ESP8266</text>
+  </g>
+</svg>

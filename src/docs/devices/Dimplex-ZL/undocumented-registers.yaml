@@ -1,0 +1,190 @@
+# Add-on: registers and coils observed in telemetry but undocumented in the Modbus manual. Read-only,
+# disabled by default. Merge onto config.yaml with
+# `packages: { undocumented-registers: !include undocumented-registers.yaml }` or copy the entries you
+# want into your config. Names other than "Unknown ..." were inferred from observing values over time -
+# treat them as educated guesses.
+sensor:
+  - platform: modbus_controller
+    id: supply_flow
+    name: Supply Flow
+    icon: mdi:help-circle-outline
+    address: 11
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: exhaust_flow
+    name: Exhaust Flow
+    icon: mdi:help-circle-outline
+    address: 12
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_holding_19
+    name: Unknown Analog Value 19
+    icon: mdi:help-circle-outline
+    address: 19
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_holding_20
+    name: Unknown Analog Value 20
+    icon: mdi:help-circle-outline
+    address: 20
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_holding_21
+    name: Unknown Analog Value 21
+    icon: mdi:help-circle-outline
+    address: 21
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_holding_22
+    name: Unknown Analog Value 22
+    icon: mdi:help-circle-outline
+    address: 22
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_holding_23
+    name: Unknown Analog Value 23
+    icon: mdi:help-circle-outline
+    address: 23
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_holding_24
+    name: Unknown Analog Value 24
+    icon: mdi:help-circle-outline
+    address: 24
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_holding_30
+    name: Unknown Analog Value 30
+    icon: mdi:help-circle-outline
+    address: 30
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_holding_31
+    name: Unknown Analog Value 31
+    icon: mdi:help-circle-outline
+    address: 31
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_holding_32
+    name: Unknown Analog Value 32
+    icon: mdi:help-circle-outline
+    address: 32
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_holding_33
+    name: Unknown Analog Value 33
+    icon: mdi:help-circle-outline
+    address: 33
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_holding_34
+    name: Unknown Analog Value 34
+    icon: mdi:help-circle-outline
+    address: 34
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    disabled_by_default: true
+
+binary_sensor:
+  - platform: modbus_controller
+    id: unknown_coil_6
+    name: Unknown Digital Value 6
+    icon: mdi:help-circle-outline
+    address: 6
+    register_type: coil
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_coil_10
+    name: Unknown Digital Value 10
+    icon: mdi:help-circle-outline
+    address: 10
+    register_type: coil
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_coil_11
+    name: Unknown Digital Value 11 (Device On/Off?)
+    icon: mdi:help-circle-outline
+    address: 11
+    register_type: coil
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_coil_12
+    name: Unknown Digital Value 12
+    icon: mdi:help-circle-outline
+    address: 12
+    register_type: coil
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_coil_13
+    name: Unknown Digital Value 13
+    icon: mdi:help-circle-outline
+    address: 13
+    register_type: coil
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: modbus_controller
+    id: unknown_coil_14
+    name: Unknown Digital Value 14
+    icon: mdi:help-circle-outline
+    address: 14
+    register_type: coil
+    entity_category: diagnostic
+    disabled_by_default: true
