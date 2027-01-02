@@ -1,0 +1,1883 @@
+# Full firmware for the Petkit Fresh Element Solo (board D4-2_1_MAIN_PCBA_V1.0): eight meals
+# stored on the feeder, motor protection, un-jam, battery saving and a result for every feed.
+# Source, tests and changes: https://github.com/Oinq/esphome-petkit-solo (v0.6.2)
+#
+# Safety: test with supervision before relying on it to feed an animal.
+
+substitutions:
+  name: petkit-solo
+  friendly_name: PETKIT Solo
+  timezone: UTC  # only used until Home Assistant sends its time zone; see README
+  ntp_server_1: 0.pool.ntp.org
+  ntp_server_2: 1.pool.ntp.org
+  ntp_server_3: 2.pool.ntp.org
+  max_portions: "6"  # absolute limit per request
+  pulse_timeout_ms: "10000"  # max time between rotation sensor pulses (measured: ~4.4 s empty, ~5.9 s with food)
+  hard_timeout_ms: "90000"  # absolute limit per feed, un-jam attempts included
+  overcurrent_mv: "799"  # motor current (scaled shunt mV) that counts as a jam
+  max_unjam_attempts: "2"  # initial value of "Maximum un-jam attempts" (0 to 5)
+  half_turn_ms: "2500"  # started with the outlet open: a pulse sooner than this only closes it
+  default_manual_portions: "1"
+  grams_per_portion: "10"  # initial value; weigh 10 portions and set yours in Home Assistant
+  hang_restart_minutes: "10"  # restart after this long without a sign of life (2 to 255)
+  outlet_wait: 60min  # how long a meal waits for a covered outlet to clear
+  meal1_time: "07:00:00"
+  meal2_time: "12:00:00"
+  meal3_time: "17:00:00"
+  meal4_time: "21:00:00"
+  meal5_time: "09:30:00"
+  meal6_time: "14:30:00"
+  meal7_time: "19:00:00"
+  meal8_time: "23:00:00"
+  default_meal_portions: "2"
+  battery_debounce_s: "60"  # on batteries for this long before saving starts
+  battery_checkin_s: "3600"  # time between connections
+  battery_retry_s: "10800"  # the same, after one that found no Wi-Fi
+  battery_test: "false"  # true: behave as if the power were gone, to try it with mains power
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  comment: PETKIT Fresh Element Solo (local ESPHome firmware)
+  project:
+    name: oinq.petkit-solo
+    version: 0.6.3
+  includes:
+    - <chrono>  # to read outlet_wait in a lambda
+  on_shutdown:
+    # A planned restart may start another firmware that knows nothing about the countdown: stop it.
+    - lambda: |-
+        id(rtc_time).write_byte(0x0E, 0x03);
+        id(rtc_time).write_byte(0x01, 0x00);
+  on_boot:
+    - priority: 800
+      then:
+        - output.turn_off: motor_enable
+        - output.turn_off: motor_in_a
+        - output.turn_off: motor_in_b
+    - priority: -100
+      then:
+        - lambda: |-
+            // The food warning stays on after a restart.
+            bool food_low = false;
+            auto food_pref = global_preferences->make_preference<bool>(fnv1_hash("petkit_food_low"));
+            food_pref.load(&food_low);
+            id(food_empty).publish_state(food_low);
+            id(rtc_watchdog).execute();
+            // Use the time zone last received from Home Assistant until it sends it again.
+            esphome::time::ParsedTimezone zone{};
+            auto zone_pref =
+                global_preferences->make_preference<esphome::time::ParsedTimezone>(fnv1_hash("petkit_time_zone"));
+            if (zone_pref.load(&zone)) esphome::time::set_global_tz(zone);
+            // The RTC may still hold the stock firmware's local time: only trust it
+            // after this firmware has written it once.
+            bool trusted = false;
+            auto rtc_pref = global_preferences->make_preference<bool>(fnv1_hash("petkit_rtc_trusted"));
+            if (rtc_pref.load(&trusted) && trusted) id(rtc_time).read_time();
+            // Counters, last feed and maintenance dates.
+            auto stats_pref = global_preferences->make_preference<std::array<uint32_t, 8>>(fnv1_hash("petkit_stats"));
+            stats_pref.load(&id(stats));
+            id(portions_today_count) = id(stats)[2];
+            id(publish_stats).execute();
+            // A feed was running when the power went: say so instead of staying "unknown".
+            int unfinished = 0;
+            auto feed_pref = global_preferences->make_preference<int>(fnv1_hash("petkit_feed_running"));
+            if (feed_pref.load(&unfinished) && unfinished > 0) {
+              ESP_LOGE("feed", "Restarted during a feed of %d portions", unfinished);
+              id(last_result).publish_state("interrupted");
+              id(last_fault).publish_state("restart_during_feed");
+              unfinished = 0;
+              feed_pref.save(&unfinished);
+              global_preferences->sync();
+            }
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+# Only tells Home Assistant that this device sleeps. Deep sleep itself is not used: it would
+# restart the feeder at every wake.
+deep_sleep:
+
+logger:
+  level: DEBUG
+  logs:
+    adc: INFO
+    sensor: INFO
+
+debug:
+
+wifi:
+  ap: {}
+  reboot_timeout: 0s  # meals keep running offline instead of restarting every 15 min
+
+i2c:
+  sda:
+    number: GPIO15
+    ignore_strapping_warning: true
+  scl: GPIO4
+  frequency: 200kHz
+
+api:
+  reboot_timeout: 0s
+  actions:
+    - action: feed
+      variables:
+        portions: int
+      then:
+        - script.execute:
+            id: feed_script
+            requested: !lambda "return portions;"
+            hold: false
+
+time:
+  - platform: homeassistant
+    id: ha_time
+    # No timezone here: Home Assistant (2026.3 or newer) sends its own on every time sync,
+    # so the schedule follows the HA time zone and its daylight saving changes. It is saved, so
+    # a restart without Home Assistant keeps it.
+    # Keep this source before local_time: ESPHome gives a source without `timezone` the zone of the
+    # computer that builds it, and the last source in this list sets the zone used at start.
+    on_time_sync:
+      - script.execute: save_time_to_rtc
+      - script.execute: apply_time_zone
+      - script.execute: save_time_zone
+  # Clock chip on the board: keeps the time when the feeder restarts without network.
+  - platform: pcf8563
+    id: rtc_time
+    address: 0x51
+    timezone: ${timezone}
+    update_interval: never
+  - platform: sntp
+    id: local_time
+    timezone: ${timezone}
+    servers:
+      - ${ntp_server_1}
+      - ${ntp_server_2}
+      - ${ntp_server_3}
+    on_time_sync:
+      - script.execute: save_time_to_rtc
+    on_time:
+      - seconds: 0
+        minutes: 0
+        hours: 0
+        then:
+          - script.execute: roll_stats
+
+globals:
+  - {id: portions_today_count, type: int}
+  - {id: battery_mode, type: bool}  # saving power: no LED, no sounds
+  - {id: next_meal_ts, type: uint32_t}  # also when paused or skipped; 0 = none
+  # Kept in flash: 0 day (yyyymmdd), 1 month (yyyymm), 2 portions today, 3 and 4 decigrams today
+  # and this month, 5 last feed, 6 desiccant replaced, 7 feeder cleaned (5 to 7: UTC timestamps)
+  - {id: stats, type: "std::array<uint32_t, 8>"}
+  - {id: target_portions, type: int}
+  - {id: portions_done, type: int}
+  - {id: portions_with_food, type: int}
+  - {id: portions_covered, type: int}  # outlet covered all along: food cannot be seen
+  - {id: food_pulses, type: int}  # beam edges in the current portion
+  - {id: feed_pulses, type: int}  # beam edges in the whole feed
+  # Motor control. state: 0 idle, 1 running, 2 pause before changing direction, 3 braking
+  - {id: motor_state, type: int, initial_value: "0"}
+  - {id: motor_reverse, type: bool}
+  - {id: reverse_left, type: int}
+  - {id: turns_again, type: int}  # turns gone back beyond the one that jammed: done again, not counted again
+  - {id: closing_first, type: bool}  # outlet was open at start: an early first pulse only closes it
+  - {id: hold_feed, type: bool}
+  - {id: hold_released, type: bool}
+  - {id: cancel_requested, type: bool}
+  - {id: beam_was_clear, type: bool}
+  - {id: last_portion_covered, type: bool}
+  - {id: unjam_attempts, type: int}
+  - {id: feed_start_ms, type: uint32_t}
+  - {id: run_start_ms, type: uint32_t}
+  - {id: state_start_ms, type: uint32_t}
+  - {id: last_pulse_ms, type: uint32_t}
+  - {id: overcurrent_ms, type: uint32_t}  # 0 = not over
+  - {id: last_jam_ms, type: uint32_t}  # 0 = none in this feed
+  - {id: peak_current, type: float}
+  - {id: min_supply, type: float}
+  - {id: feed_result, type: int}  # 0 running, 1 ok, 2 cancelled, 3 timeout, 4 jam
+  - {id: saving_phase, type: int}  # 0 awake, 1 result sent, 2 said goodbye, 3 radio off, 4 asleep
+  - {id: saving_clock_ok, type: bool, initial_value: "true"}
+  - {id: saving_ble_was_on, type: bool}
+  - {id: saving_button, type: bool}  # a button ended the sleep
+
+script:
+  # Starts a new day or month in the counters once the clock is right.
+  - id: roll_stats
+    then:
+      - lambda: |-
+          auto now = id(local_time).now();
+          if (!now.is_valid()) return;
+          auto &st = id(stats);
+          auto before = st;
+          uint32_t month = now.year * 100 + now.month, day = month * 100 + now.day_of_month;
+          if (st[0] != day) {
+            st[0] = day;
+            st[2] = st[3] = 0;
+            id(portions_today_count) = 0;
+          }
+          if (st[1] != month) {
+            st[1] = month;
+            st[4] = 0;
+          }
+          if (st[6] == 0) st[6] = now.timestamp; // first start: count from today
+          if (st[7] == 0) st[7] = now.timestamp;
+          if (st != before) id(save_stats).execute();
+          id(publish_stats).execute();
+
+  - id: save_stats
+    then:
+      - lambda: |-
+          auto pref = global_preferences->make_preference<std::array<uint32_t, 8>>(fnv1_hash("petkit_stats"));
+          pref.save(&id(stats));
+
+  - id: publish_stats
+    then:
+      - lambda: |-
+          auto &st = id(stats);
+          id(portions_today).publish_state(st[2]);
+          id(food_today).publish_state(st[3] / 10.0f);
+          id(food_month).publish_state(st[4] / 10.0f);
+          auto iso = [](uint32_t t) {
+            return ESPTime::from_epoch_utc(t).strftime("%Y-%m-%dT%H:%M:%S+00:00");
+          };
+          if (st[5] != 0) id(last_feed_time).publish_state(iso(st[5]));
+
+          auto now = id(local_time).now();
+          if (!now.is_valid()) return;
+          auto days_left = [&](uint32_t since, float days) {
+            return days - (now.timestamp > (time_t) since ? (now.timestamp - since) / 86400.0f : 0.0f);
+          };
+          bool dry = id(desiccant_days).state > 0, clean = id(cleaning_days).state > 0;
+          float dry_left = days_left(st[6], id(desiccant_days).state);
+          float clean_left = days_left(st[7], id(cleaning_days).state);
+          id(desiccant_left).publish_state(dry ? std::ceil(dry_left) : NAN);
+          id(cleaning_left).publish_state(clean ? std::ceil(clean_left) : NAN);
+          id(desiccant_due).publish_state(dry && dry_left <= 0);
+          id(cleaning_due).publish_state(clean && clean_left <= 0);
+
+          // Next meal: the first one after now, or the second when the next is skipped.
+          struct Meal { bool on; int at; };
+          auto at = [](auto &time) { return time.hour * 3600 + time.minute * 60 + time.second; };
+          const Meal meals[] = {
+              {id(meal1_enabled).state, at(*id(meal1_time_entity))},
+              {id(meal2_enabled).state, at(*id(meal2_time_entity))},
+              {id(meal3_enabled).state, at(*id(meal3_time_entity))},
+              {id(meal4_enabled).state, at(*id(meal4_time_entity))},
+              {id(meal5_enabled).state, at(*id(meal5_time_entity))},
+              {id(meal6_enabled).state, at(*id(meal6_time_entity))},
+              {id(meal7_enabled).state, at(*id(meal7_time_entity))},
+              {id(meal8_enabled).state, at(*id(meal8_time_entity))},
+          };
+          std::vector<uint32_t> next;
+          for (int day = 0; day < 3; day++) {
+            for (auto &meal : meals) {
+              if (!meal.on) continue;
+              // Seconds from the local time at some moment to the wanted one.
+              auto off = [&](time_t t) {
+                auto local = ESPTime::from_epoch_local(t);
+                int s = meal.at - at(local);
+                return s > 43200 ? s - 86400 : s < -43200 ? s + 86400 : s;
+              };
+              time_t t = now.timestamp - at(now) + day * 86400 + meal.at;
+              // Daylight saving may change in between: correct to the wanted local time.
+              time_t fixed = t + off(t);
+              // A time that is skipped that night: as if the clock had not been moved (2:30 is 3:30).
+              t = off(fixed) == 0 ? fixed : std::max(t, fixed);
+              // A time that comes twice: the first one.
+              for (int back : {1800, 3600})
+                if (off(t) == 0 && off(t - back) == 0) t -= back;
+              if (t > now.timestamp) next.push_back(t);
+            }
+          }
+          std::sort(next.begin(), next.end());
+          id(next_meal_ts) = next.empty() ? 0 : next[0];
+          size_t i = id(skip_next_meal).state ? 1 : 0;
+          std::string text = id(pause_meals).state || next.size() <= i ? "" : iso(next[i]);
+          if (!id(next_meal).has_state() || id(next_meal).state != text) id(next_meal).publish_state(text);
+
+  - id: send_feed_event
+    then:
+      - homeassistant.event:
+          event: esphome.petkit_solo_feed
+          data:
+            device: ${name}
+            result: !lambda "return id(last_result).state;"
+            fault: !lambda "return id(last_fault).state;"
+            portions: !lambda "return to_string(id(portions_done));"
+            requested: !lambda "return to_string(id(target_portions));"
+            unjam_attempts: !lambda "return to_string(id(unjam_attempts));"
+
+  # Separate events with a ready-made message. Same names and data as Triskae's configuration, so
+  # automations work with both. feeder_jam is only here.
+  - id: send_detail_events
+    parameters:
+      low: bool
+    then:
+      - if:
+          condition:
+            lambda: "return id(portions_with_food) > 0;"
+          then:
+            - homeassistant.event:
+                event: esphome.feeder_food_dispensed
+                data:
+                  message: !lambda |-
+                    return "${friendly_name}: " + to_string(id(portions_with_food)) + " portion(s) with food.";
+      - if:
+          condition:
+            lambda: "return low;"
+          then:
+            - homeassistant.event:
+                event: esphome.feeder_food_low
+                data:
+                  message: !lambda |-
+                    return "${friendly_name}: food seen in " + to_string(id(portions_with_food)) + " of " +
+                           to_string(id(portions_done)) + " portions. Check the hopper.";
+      - if:
+          condition:
+            lambda: 'return id(last_fault).state != "none";'
+          then:
+            - homeassistant.event:
+                event: esphome.feeder_fault
+                data:
+                  # BLOCK_DOOR: outlet covered, BLOCK_FOOD: jam, GRAT_ERR: no pulse from the rotation sensor
+                  fault: !lambda |-
+                    if (id(last_fault).state == "outlet_blocked") return std::string("BLOCK_DOOR");
+                    if (id(last_fault).state == "food_jam") return std::string("BLOCK_FOOD");
+                    return std::string("GRAT_ERR");
+                  message: !lambda |-
+                    return "${friendly_name}: " + id(last_result).state + " (" + id(last_fault).state + ").";
+
+      # Every jam, also one that cleared by itself: the turn that jammed may have dropped less, or more.
+      - if:
+          condition:
+            lambda: "return id(unjam_attempts) > 0 || id(feed_result) == 4;"
+          then:
+            - homeassistant.event:
+                event: esphome.feeder_jam
+                data:
+                  message: !lambda |-
+                    return "${friendly_name}: the motor jammed" +
+                           std::string(id(feed_result) == 1 ? " and freed itself" : "") + ". " +
+                           to_string(id(portions_done)) + " of " + to_string(id(target_portions)) +
+                           " portions served. Check the amount in the bowl.";
+
+  # The clock chip's countdown cuts the power when it ends (found by lanrat, confirmed on a Revision B
+  # board). The stock firmware uses it as a 60 min watchdog. Here it is started again every minute, so
+  # the feeder restarts if the firmware hangs. Switched off, the countdown is stopped.
+  - id: rtc_watchdog
+    then:
+      - lambda: |-
+          id(rtc_time).write_byte(0x0E, 0x03); // stop
+          if (id(hang_restart).state) {
+            id(rtc_time).write_byte(0x0F, ${hang_restart_minutes});
+            id(rtc_time).write_byte(0x01, 0x11); // interrupt on, pulse mode: repeats until it restarts
+            id(rtc_time).write_byte(0x0E, 0x83); // start, one count per minute
+          } else {
+            id(rtc_time).write_byte(0x01, 0x00);
+          }
+
+  - id: save_time_to_rtc
+    then:
+      - script.execute: roll_stats
+      - lambda: |-
+          id(rtc_time).write_time();
+          // Older ESPHome versions write back every register read at the start, the countdown
+          // included (found by Triskae). Set it right again.
+          id(rtc_watchdog).execute();
+          static bool saved = false;
+          if (saved) return;
+          saved = true;
+          bool trusted = true;
+          auto pref = global_preferences->make_preference<bool>(fnv1_hash("petkit_rtc_trusted"));
+          pref.save(&trusted);
+
+  - id: feed_script
+    mode: single  # one feed at a time; requests during a feed are ignored
+    parameters:
+      requested: int
+      hold: bool  # true: feed while the button is held
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(power_guard).state && (id(power_fault).state || id(low_battery).state);
+          then:
+            - lambda: |-
+                ESP_LOGE("feed", "Feed refused: supply or battery voltage out of range");
+                id(target_portions) = requested;
+                id(portions_done) = 0;
+                id(unjam_attempts) = 0;
+                id(last_fault).publish_state("power");
+                id(last_result).publish_state("refused_power");
+          else:
+            - lambda: |-
+                id(cancel_requested) = false; // from here on a cancel belongs to this feed
+                id(target_portions) = std::max(1, std::min(requested, ${max_portions}));
+                if (requested != id(target_portions))
+                  ESP_LOGW("feed", "Requested %d portions, limited to %d", requested, id(target_portions));
+                // Remember the feed in flash, so a restart in the middle is reported.
+                int running = id(target_portions);
+                auto pref = global_preferences->make_preference<int>(fnv1_hash("petkit_feed_running"));
+                pref.save(&running);
+                global_preferences->sync();
+            - text_sensor.template.publish:
+                id: last_result
+                state: running
+            - script.execute: before_feed
+            - script.wait: before_feed
+            - if:
+                condition:
+                  and:
+                    - switch.is_on: feeding_beep
+                    - switch.is_off: mute_sounds
+                    - lambda: "return !id(battery_mode);"
+                then:
+                  - rtttl.play: "short:d=16,o=6,b=75:b"
+            - lambda: |-
+                uint32_t now = millis();
+                id(portions_done) = 0;
+                id(portions_with_food) = 0;
+                id(portions_covered) = 0;
+                id(food_pulses) = 0;
+                id(feed_pulses) = 0;
+                id(hold_feed) = hold;
+                id(hold_released) = hold && !id(manual_feed_button).state;
+                id(beam_was_clear) = false;
+                id(last_portion_covered) = false;
+                id(unjam_attempts) = 0;
+                id(overcurrent_ms) = 0;
+                id(last_jam_ms) = 0;
+                id(peak_current) = 0;
+                id(min_supply) = NAN;
+                id(feed_result) = 0;
+                id(motor_reverse) = false;
+                id(turns_again) = 0;
+                id(closing_first) = !id(rotation_sensor).state;
+                id(feed_start_ms) = id(run_start_ms) = id(last_pulse_ms) = now;
+                id(motor_state) = 1;
+            - wait_until:
+                condition:
+                  lambda: "return id(motor_state) == 0;"
+            - script.execute: after_feed
+            - lambda: |-
+                std::string r, fault = "none";
+                bool blocked = id(last_portion_covered);
+                switch (id(feed_result)) {
+                  case 1:
+                    if (id(portions_with_food) > 0) r = "ok";
+                    else if (blocked) r = "outlet_blocked";
+                    else r = "no_food_detected";
+                    if (blocked) fault = "outlet_blocked";
+                    break;
+                  case 2:
+                    r = "cancelled";
+                    break;
+                  case 4:
+                    r = "motor_timeout"; // same result name as before, detail in Last fault
+                    fault = "food_jam";
+                    break;
+                  default:
+                    r = "motor_timeout";
+                    // No pulse in time. Lower than overcurrent_mv on purpose: a motor that pushes hard without
+                    // reaching the limit is stuck too. With a normal current the sensor is the suspect.
+                    fault = id(peak_current) >= 700.0f ? "food_jam" : "rotation_sensor";
+                }
+                if (r != "ok" && r != "cancelled")
+                  ESP_LOGE("feed", "Feed ended with %s (%d/%d portions)", r.c_str(), id(portions_done),
+                           id(target_portions));
+                ESP_LOGI("feed", "Peak current %.0f mV, minimum supply %.2f V, %d un-jam attempts",
+                         id(peak_current), id(min_supply), id(unjam_attempts));
+                id(roll_stats).execute();
+                id(portions_today_count) += id(portions_done);
+                auto &st = id(stats);
+                uint32_t food = lroundf(id(portions_with_food) * id(portion_grams).state * 10.0f);
+                st[2] = id(portions_today_count);
+                st[3] += food;
+                st[4] += food;
+                auto t = id(local_time).utcnow();
+                if (t.is_valid() && id(portions_done) > 0) st[5] = t.timestamp;
+                id(save_stats).execute();
+                id(last_portions).publish_state(id(portions_done));
+                id(last_portions_with_food).publish_state(id(portions_with_food));
+                id(publish_stats).execute();
+                id(last_peak_current).publish_state(id(peak_current));
+                id(last_min_supply).publish_state(id(min_supply));
+                id(last_unjam_attempts).publish_state(id(unjam_attempts));
+                id(last_fault).publish_state(fault);
+                id(last_result).publish_state(r);
+                id(last_sensor_pulses).publish_state(id(feed_pulses));
+                // Low: a complete feed in which some portion showed no food. A portion with the outlet covered proves
+                // nothing, and is not counted; the others still are.
+                bool low = id(feed_result) == 1 && id(portions_with_food) + id(portions_covered) < id(portions_done);
+                if (low) id(food_empty).publish_state(true);
+                else if (id(portions_with_food) > 0) id(food_empty).publish_state(false);
+                bool food_low = id(food_empty).state;
+                auto food_pref = global_preferences->make_preference<bool>(fnv1_hash("petkit_food_low"));
+                food_pref.save(&food_low); // written to flash only when it changes
+                id(send_detail_events).execute(low);
+                int running = 0;
+                auto pref = global_preferences->make_preference<int>(fnv1_hash("petkit_feed_running"));
+                pref.save(&running);
+                global_preferences->sync();
+      - script.execute: send_feed_event
+
+  # Button held for 1.5 s: feed while it is held, up to max_portions.
+  - id: button_hold
+    mode: restart
+    then:
+      - delay: 1500ms
+      - if:
+          condition:
+            lambda: |-
+              return id(manual_feed_button).state && !id(child_lock).state && id(motor_state) == 0;
+          then:
+            - script.execute:
+                id: feed_script
+                requested: ${max_portions}
+                hold: true
+
+  - id: key_beep
+    then:
+      - if:
+          condition:
+            and:
+              - switch.is_on: button_beep
+              - switch.is_off: mute_sounds
+              - lambda: "return !id(battery_mode);"
+          then:
+            - rtttl.play: "key:d=16,o=6,b=150:b"
+
+  # Hooks for optional packages (for example to pause BLE scanning
+  # while the motor runs). They do nothing by default.
+  - id: before_feed
+    then:
+      # Off while the feeder sleeps on batteries.
+      - if:
+          condition:
+            switch.is_off: enable_sensors
+          then:
+            - switch.turn_on: enable_sensors
+            - delay: 100ms
+      - logger.log:
+          level: VERBOSE
+          format: "before_feed"
+  - id: after_feed
+    then:
+      - logger.log:
+          level: VERBOSE
+          format: "after_feed"
+
+  # Hook: saving has ended and Bluetooth is on again.
+  - id: battery_saving_ended
+    then:
+      - logger.log:
+          level: VERBOSE
+          format: "battery_saving_ended"
+
+  # Hook for the optional web page: a time zone chosen there wins over the one from Home Assistant.
+  - id: apply_time_zone
+    then:
+      - logger.log:
+          level: VERBOSE
+          format: "apply_time_zone"
+  - id: save_time_zone
+    then:
+      - lambda: |-
+          esphome::time::ParsedTimezone zone = esphome::time::get_global_tz();
+          auto pref = global_preferences->make_preference<esphome::time::ParsedTimezone>(fnv1_hash("petkit_time_zone"));
+          pref.save(&zone); // written to flash only when it changes
+
+  # A meal of the schedule: may be paused, skipped once, or wait for a covered outlet.
+  # Wait first and decide last: the counters belong to the feed that is running, and the switches
+  # may change during the wait.
+  - id: scheduled_feed
+    mode: queued
+    max_runs: 8  # all meals may be waiting for the same covered outlet
+    parameters:
+      portions: int
+      due_ms: uint32_t  # millis() at the time of the meal: the wait counts from there, also in the queue
+    then:
+      - script.wait: feed_script  # a manual feed may be running: serve the meal after it
+      - if:
+          condition:
+            lambda: |-
+              return id(wait_for_outlet).state && id(outlet_blocked).state && !id(pause_meals).state &&
+                     !id(skip_next_meal).state;
+          then:
+            - lambda: |-
+                ESP_LOGW("feed", "Outlet covered: the meal waits");
+                id(last_fault).publish_state("outlet_blocked");
+                id(last_result).publish_state("waiting_outlet");
+            - wait_until:
+                condition:
+                  lambda: |-
+                    return !id(outlet_blocked).state || !id(wait_for_outlet).state || id(pause_meals).state ||
+                           id(skip_next_meal).state;
+                timeout: !lambda |-
+                  using namespace std::chrono_literals;
+                  const uint32_t limit = std::chrono::milliseconds(${outlet_wait}).count();
+                  const uint32_t waited = millis() - due_ms;
+                  return waited < limit ? limit - waited : 0;
+      - script.wait: feed_script
+      - if:
+          condition:
+            lambda: |-
+              return id(pause_meals).state || id(skip_next_meal).state ||
+                     (id(wait_for_outlet).state && id(outlet_blocked).state);
+          then:
+            - lambda: |-
+                const char *result = "outlet_blocked";
+                if (id(pause_meals).state) {
+                  result = "paused";
+                } else if (id(skip_next_meal).state) {
+                  result = "skipped";
+                  id(skip_next_meal).turn_off();
+                }
+                ESP_LOGW("feed", "Meal of %d portions not served: %s", portions, result);
+                id(target_portions) = portions;
+                id(portions_done) = 0;
+                id(unjam_attempts) = 0;
+                id(last_fault).publish_state(strcmp(result, "outlet_blocked") == 0 ? result : "none");
+                id(last_result).publish_state(result);
+            - script.execute: send_feed_event
+          else:
+            - script.execute:
+                id: feed_script
+                requested: !lambda "return portions;"
+                hold: false
+            - script.wait: feed_script
+
+  - id: saving_radio_on
+    then:
+      - lambda: |-
+          if (wifi::global_wifi_component->is_disabled()) wifi::global_wifi_component->enable();
+          id(enable_sensors).turn_on();
+          id(battery_voltage).update();
+
+  - id: saving_goodbye
+    then:
+      - lambda: |-
+          for (auto &client : api::global_api_server->active_clients()) {
+            api::DisconnectRequest request;
+            if (!client->send_message(request)) ESP_LOGW("battery", "Could not say goodbye");
+          }
+
+  - id: saving_bluetooth_off
+    then:
+      - lambda: |-
+          #ifdef USE_ESP32_BLE
+          if (esp32_ble::global_ble != nullptr && esp32_ble::global_ble->is_active()) {
+            id(saving_ble_was_on) = true;
+            esp32_ble::global_ble->disable();
+          }
+          #endif
+
+  - id: saving_radio_off
+    then:
+      - script.execute: saving_bluetooth_off
+      - lambda: |-
+          wifi::global_wifi_component->disable();
+          id(enable_sensors).turn_off();
+
+  # Back to normal: everything that was on before.
+  - id: saving_restore
+    mode: restart
+    then:
+      - script.execute: saving_radio_on
+      - lambda: |-
+          #ifdef USE_ESP32_BLE
+          if (id(saving_ble_was_on) && esp32_ble::global_ble != nullptr) esp32_ble::global_ble->enable();
+          #endif
+          id(saving_ble_was_on) = false;
+          id(rtc_watchdog).execute();
+      - script.execute: battery_saving_ended
+      # Home Assistant connected while Bluetooth was off and got the wrong address for the proxy.
+      # Let it connect again, but not in the middle of a feed.
+      - delay: 5s
+      - wait_until:
+          condition:
+            lambda: "return !id(feed_script).is_running();"
+      - if:
+          condition:
+            lambda: |-
+              #ifdef USE_BLUETOOTH_PROXY
+              return !id(battery_mode) && esp32_ble::global_ble->is_active();
+              #else
+              return false;
+              #endif
+          then:
+            - script.execute: saving_goodbye
+
+  # The clock chip is far more accurate than the ESP32 while it sleeps: set the time from it.
+  - id: saving_read_clock
+    then:
+      - lambda: |-
+          uint8_t seconds = 0x80;
+          bool read = id(rtc_time).read_byte(0x02, &seconds);
+          id(saving_clock_ok) = read && (seconds & 0x80) == 0; // bit 7: the chip lost its time
+          if (id(saving_clock_ok)) id(rtc_time).read_time();
+          else ESP_LOGE("battery", "The clock chip does not answer or lost the time: not sleeping");
+
+  # One stretch of light sleep. Ends early when a button is pressed or the power returns.
+  - id: saving_sleep
+    parameters:
+      seconds: int
+    then:
+      - lambda: |-
+          if (id(hang_restart).state) {
+            // Longer than the longest stretch (9 minutes): the feeder still restarts if it never wakes.
+            id(rtc_time).write_byte(0x0E, 0x03);
+            id(rtc_time).write_byte(0x0F, 20);
+            id(rtc_time).write_byte(0x01, 0x11);
+            id(rtc_time).write_byte(0x0E, 0x83);
+          }
+          // Buttons and the "on battery" signal are all low when something happens. One that is
+          // already low cannot be used: it would wake the feeder at once.
+          const gpio_num_t pins[] = {GPIO_NUM_34, GPIO_NUM_0, GPIO_NUM_21};
+          for (auto pin : pins)
+            if (gpio_get_level(pin) == 1) gpio_wakeup_enable(pin, GPIO_INTR_LOW_LEVEL);
+          esp_sleep_enable_gpio_wakeup();
+          esp_sleep_enable_timer_wakeup(seconds * 1000000ULL);
+          App.feed_wdt();
+          esp_err_t error = esp_light_sleep_start();
+          App.feed_wdt();
+          if (gpio_get_level(GPIO_NUM_34) == 0 || gpio_get_level(GPIO_NUM_0) == 0) id(saving_button) = true;
+          for (auto pin : pins) gpio_wakeup_disable(pin);
+          esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+          if (error != ESP_OK) ESP_LOGW("battery", "Did not sleep: %s", esp_err_to_name(error));
+      - script.execute: saving_read_clock
+
+output:
+  - id: led_output
+    platform: gpio
+    pin:
+      number: GPIO5
+      ignore_strapping_warning: true
+  # Motor driver: forward 1/0/1, reverse 1/1/0, brake 1/1/1, asleep 0/0/0 (enable/a/b)
+  - platform: gpio
+    id: motor_enable
+    pin: GPIO19
+  - platform: gpio
+    id: motor_in_a
+    pin: GPIO17
+  - platform: gpio
+    id: motor_in_b
+    pin: GPIO18
+  - platform: ledc
+    id: buzzer
+    pin: GPIO16
+
+rtttl:
+  output: buzzer
+
+light:
+  - platform: binary
+    id: status_led
+    name: Status LED
+    output: led_output
+    internal: true
+    effects:
+      - strobe:
+          name: fast_blink
+          colors:
+            - state: true
+              duration: 125ms
+            - state: false
+              duration: 125ms
+
+interval:
+  # Serves every meal once a day, at its local time. The same rules as "Next meal" in publish_stats.
+  - interval: 1s
+    then:
+      - lambda: |-
+          static uint32_t checked = 0; // every second up to here
+          static std::array<uint32_t, 8> served{};
+          auto now = id(local_time).now();
+          if (!now.is_valid()) return;
+          const uint32_t t = now.timestamp;
+          if (t <= checked && checked - t <= 900) return; // clock set back a little: not twice
+          // At the start, or when the clock is set by more than 15 minutes: go on from there.
+          if (t < checked || t - checked > 900) checked = t - 1;
+
+          struct Meal { bool on; int at, portions; };
+          auto at = [](auto &time) { return time.hour * 3600 + time.minute * 60 + time.second; };
+          const Meal meals[] = {
+              {id(meal1_enabled).state, at(*id(meal1_time_entity)), (int) id(meal1_portions).state},
+              {id(meal2_enabled).state, at(*id(meal2_time_entity)), (int) id(meal2_portions).state},
+              {id(meal3_enabled).state, at(*id(meal3_time_entity)), (int) id(meal3_portions).state},
+              {id(meal4_enabled).state, at(*id(meal4_time_entity)), (int) id(meal4_portions).state},
+              {id(meal5_enabled).state, at(*id(meal5_time_entity)), (int) id(meal5_portions).state},
+              {id(meal6_enabled).state, at(*id(meal6_time_entity)), (int) id(meal6_portions).state},
+              {id(meal7_enabled).state, at(*id(meal7_time_entity)), (int) id(meal7_portions).state},
+              {id(meal8_enabled).state, at(*id(meal8_time_entity)), (int) id(meal8_portions).state},
+          };
+          while (checked < t) {
+            checked++;
+            auto today = ESPTime::from_epoch_local(checked);
+            int local = at(today);
+            int skipped = -1; // time of day that does not exist today and is due now
+            for (int back : {1800, 3600}) { // daylight saving: an hour, or half an hour on Lord Howe Island
+              auto then = ESPTime::from_epoch_local(checked - back);
+              int moved = at(today) - at(then) - back;
+              if (moved > 43200) moved -= 86400;
+              if (moved < -43200) moved += 86400;
+              if (moved == back) { // forward: 2:30 is served at 3:30, when it would have been 2:30
+                skipped = (local - back + 86400) % 86400;
+              } else if (moved == -back) { // back: this time of day comes for the second time
+                local = -1;
+                break;
+              }
+            }
+            for (int i = 0; i < 8; i++) {
+              if (!meals[i].on || (meals[i].at != local && meals[i].at != skipped)) continue;
+              // Not again when the clock is set back over a meal.
+              uint32_t slot = (today.month * 100 + today.day_of_month) * 86400 + meals[i].at;
+              if (served[i] == slot) continue;
+              served[i] = slot;
+              // The wait for the outlet counts from the time of the meal.
+              id(scheduled_feed).execute(meals[i].portions, millis() - (t - checked) * 1000);
+            }
+          }
+
+  # Motor control. The only place that drives the motor.
+  - interval: 10ms
+    then:
+      - lambda: |-
+          static bool was_closed = false;
+          static int drive = 0; // 0 asleep, 1 forward, 2 reverse, 3 brake
+          const uint32_t now = millis();
+          const bool closed = id(rotation_sensor).state;
+          // One pulse each time the outlet closes. Open for less than 100 ms before is bounce.
+          static uint32_t open_since = 0;
+          const bool pulse = closed && !was_closed && now - open_since > 100;
+          if (was_closed && !closed) open_since = now;
+          was_closed = closed;
+
+          auto set_drive = [&](int d) {
+            if (d == drive) return;
+            drive = d;
+            id(motor_in_a).set_state(d >= 2);
+            id(motor_in_b).set_state(d == 1 || d == 3);
+            id(motor_enable).set_state(d != 0);
+          };
+          auto finish = [&](int result) {
+            id(feed_result) = result;
+            id(motor_state) = 3;
+            id(state_start_ms) = now;
+            set_drive(3);
+          };
+
+          if (id(motor_state) == 0) {
+            set_drive(0);
+            return;
+          }
+          if (id(motor_state) == 3) { // brake for 200 ms, then sleep
+            if (now - id(state_start_ms) >= 200) {
+              set_drive(0);
+              id(motor_state) = 0;
+            }
+            return;
+          }
+          if (now - id(feed_start_ms) > ${hard_timeout_ms}) return finish(3);
+          // After a jam, turns_again follows the outlet: how many closings ahead were already passed.
+          if (id(motor_state) == 2) { // pause, then run in the direction already chosen
+            if (pulse) id(turns_again) += id(motor_reverse) ? -1 : 1; // still rolling the other way
+            if (now - id(state_start_ms) >= 500) {
+              // Going back, the first closing is the start of the turn that jammed. If the outlet is open
+              // when going forward again, the closing just passed comes once more.
+              if (!closed) id(turns_again) += id(motor_reverse) ? -1 : 1;
+              id(run_start_ms) = id(last_pulse_ms) = now;
+              id(overcurrent_ms) = 0;
+              id(motor_state) = 1;
+            }
+            return;
+          }
+
+          set_drive(id(motor_reverse) ? 2 : 1);
+          if (!id(food_sensor).state) id(beam_was_clear) = true;
+
+          // Outlet open at the start: more than half a turn counts as a portion.
+          if (!id(motor_reverse) && now - id(run_start_ms) >= ${half_turn_ms}) id(closing_first) = false;
+
+          if (pulse) {
+            id(last_pulse_ms) = now;
+            if (id(motor_reverse)) {
+              id(turns_again) += 1;
+              id(closing_first) = false; // from here the turns are complete
+              if (--id(reverse_left) <= 0) {
+                id(motor_reverse) = false;
+                id(motor_state) = 2;
+                id(state_start_ms) = now;
+                set_drive(3);
+                return;
+              }
+            } else if (id(closing_first)) {
+              id(closing_first) = false;
+              id(food_pulses) = 0;
+              id(beam_was_clear) = false;
+            } else if (id(turns_again) > 0) {
+              id(turns_again) -= 1; // counted before the jam; food seen now belongs to the next portion
+            } else {
+              id(portions_done) += 1;
+              if (id(food_pulses) > 0) id(portions_with_food) += 1;
+              else if (!id(beam_was_clear)) id(portions_covered) += 1;
+              id(last_portion_covered) = !id(beam_was_clear);
+              id(food_pulses) = 0;
+              id(beam_was_clear) = false;
+              if (id(cancel_requested)) return finish(2);
+              if (id(portions_done) >= id(target_portions)) return finish(1);
+              if (id(hold_feed) && id(hold_released)) return finish(1);
+            }
+          }
+          // Cancel: only stop with the outlet closed; otherwise finish this turn.
+          if (id(cancel_requested) && closed) return finish(2);
+
+          const float mv = id(motor_current).sample() * 1000.0f * 16.0f / 11.0f;
+          const float volts = id(supply_adc).sample() * 3.12766f;
+          if (std::isnan(id(min_supply)) || volts < id(min_supply)) id(min_supply) = volts;
+          if (now - id(run_start_ms) > 500) { // ignore the start-up peak
+            if (mv > id(peak_current)) id(peak_current) = mv;
+            if (mv <= ${overcurrent_mv}) {
+              id(overcurrent_ms) = 0;
+            } else if (id(overcurrent_ms) == 0) {
+              id(overcurrent_ms) = now;
+            } else if (now - id(overcurrent_ms) > 150) {
+              // Without automatic un-jam the feed ends here.
+              if (!id(auto_unjam).state || id(unjam_attempts) >= (int) id(unjam_limit).state) return finish(4);
+              id(unjam_attempts) += 1;
+              id(motor_reverse) = !id(motor_reverse);
+              // One turn back, two if it jammed again right away. The reverse run ends on a pulse.
+              id(reverse_left) = (id(last_jam_ms) != 0 && now - id(last_jam_ms) < 3000) ? 2 : 1;
+              id(last_jam_ms) = now;
+              ESP_LOGW("feed", "Motor jam (%.0f mV), attempt %d", mv, id(unjam_attempts));
+              id(motor_state) = 2;
+              id(state_start_ms) = now;
+              set_drive(3);
+              return;
+            }
+          }
+          if (now - id(last_pulse_ms) > ${pulse_timeout_ms}) return finish(3);
+
+  - interval: 60s
+    then:
+      - script.execute: roll_stats
+      - script.execute: rtc_watchdog
+
+  # Optional alarm: 5 beeps every 30 s while the last feed found no food.
+  - interval: 30s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (id(mute_sounds).state || !id(food_low_alarm).state || !id(food_empty).state ||
+                  id(on_battery).state) return false;
+              auto t = id(local_time).now();
+              if (!t.is_valid()) return false;
+              int from = (int) id(alarm_from).state, to = (int) id(alarm_to).state;
+              return from <= to ? (t.hour >= from && t.hour < to) : (t.hour >= from || t.hour < to);
+          then:
+            - rtttl.play: "low:d=8,o=6,b=60:b,p,b,p,b,p,b,p,b"
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: "return id(battery_mode);"
+          then:
+            - light.turn_off: status_led
+          else:
+            - if:
+                condition:
+                  and:
+                    - wifi.connected
+                    - or:
+                        - switch.is_off: led_shows_ha
+                        - api.connected:
+                            state_subscription_only: true
+                then:
+                  - light.turn_on:
+                      id: status_led
+                      effect: None
+                else:
+                  - light.turn_on:
+                      id: status_led
+                      effect: fast_blink
+
+  # Decides when to sleep. millis() stands still during light sleep: only short waits use it, the
+  # long ones use the clock.
+  - interval: 1s
+    then:
+      - lambda: |-
+          static bool was_on_battery = false, connected = false, wifi_seen = false;
+          static uint32_t power_ms = 0, awake_ms = 0, connected_ms = 0, busy_ms = 0, phase_ms = 0;
+          static uint32_t button_ms = 0, clock_ms = 0;
+          static bool button_hold = false, clock_hold = false;
+          static uint32_t checkin = 0, meal_guard = 0;
+          const uint32_t ms = millis();
+
+          auto set_mode = [&](const char *mode) {
+            if (!id(power_mode).has_state() || id(power_mode).state != mode) id(power_mode).publish_state(mode);
+          };
+          auto set_next = [&](uint32_t t) {
+            std::string text = t == 0 ? "" : ESPTime::from_epoch_utc(t).strftime("%Y-%m-%dT%H:%M:%S+00:00");
+            if (!id(next_wake).has_state() || id(next_wake).state != text) id(next_wake).publish_state(text);
+          };
+          auto wake_up = [&]() {
+            id(saving_phase) = 0;
+            awake_ms = ms;
+            connected = wifi_seen = false;
+            id(saving_radio_on).execute();
+          };
+
+          // 1. Which mode? The power may come and go: a minute to start saving, 2 seconds to stop.
+          const bool on_battery_now = id(on_battery).state || ${battery_test};
+          if (on_battery_now != was_on_battery) {
+            was_on_battery = on_battery_now;
+            power_ms = ms;
+          }
+          const bool settled = ms - power_ms >= (on_battery_now ? ${battery_debounce_s} * 1000u : 2000u);
+          if (id(battery_mode) && ((!on_battery_now && settled) || !id(battery_saving).state)) {
+            ESP_LOGI("battery", "Saving ends");
+            id(battery_mode) = false;
+            id(saving_phase) = 0;
+            id(saving_restore).execute();
+          } else if (!id(battery_mode) && on_battery_now && settled && id(battery_saving).state) {
+            ESP_LOGI("battery", "Saving starts");
+            id(battery_mode) = true;
+            id(saving_phase) = 0;
+            awake_ms = ms;
+            connected = wifi_seen = button_hold = clock_hold = false;
+            meal_guard = 0;
+            id(saving_bluetooth_off).execute();
+          }
+          if (!id(battery_mode)) {
+            if (settled || (on_battery_now && id(power_mode).has_state()))
+              set_mode(on_battery_now ? "battery" : "mains");
+            set_next(0);
+            return;
+          }
+          set_mode("battery_saving");
+
+          // 2. Reasons to be awake.
+          if (id(manual_feed_button).state || id(wifi_button).state || id(saving_button)) {
+            id(saving_button) = false;
+            button_hold = true;
+            button_ms = ms;
+          }
+          if (button_hold && ms - button_ms > 300000) button_hold = false;
+          if (clock_hold && ms - clock_ms > 600000) clock_hold = false;
+          const bool busy = id(feed_script).is_running() || id(scheduled_feed).is_running() || id(motor_state) != 0;
+          if (busy) busy_ms = ms;
+          auto now = id(local_time).utcnow();
+          const bool time_ok = now.is_valid() && !clock_hold;
+          const uint32_t t = now.timestamp;
+          uint32_t meal = 0;
+          if (time_ok) {
+            if (id(saving_phase) == 4) id(roll_stats).execute(); // counters of a new day, next meal
+            meal = id(next_meal_ts);
+            if (meal != 0 && meal < t + 120) meal_guard = meal + 10;
+            // The time may have been corrected: a guard far ahead belongs to the old time.
+            if (meal_guard > t + 130) meal_guard = 0;
+          }
+          const bool stay = !on_battery_now || busy || button_hold || !time_ok || t < meal_guard;
+
+          // 3. One step at a time towards sleep; any reason to be awake goes back to the start.
+          if (id(saving_phase) != 0 && id(saving_phase) != 4 && stay) {
+            wake_up();
+            return;
+          }
+          switch (id(saving_phase)) {
+            case 0: {
+              if (wifi::global_wifi_component->is_connected()) wifi_seen = true;
+              if (!connected && api::global_api_server->is_connected(true)) {
+                connected = true;
+                connected_ms = ms;
+              }
+              if (stay) return;
+              const uint32_t awake = ms - awake_ms;
+              if (connected) {
+                // 20 seconds for Home Assistant to read the states and to change settings.
+                if (ms - connected_ms < 20000 || (busy_ms != 0 && ms - busy_ms < 20000)) return;
+              } else if (awake < (wifi_seen ? 45000u : 25000u)) {
+                return;
+              }
+              id(publish_stats).execute(); // a meal may just have been changed
+              meal = id(next_meal_ts);
+              if (meal != 0 && meal < t + 120) return;
+              checkin = t + (wifi_seen ? ${battery_checkin_s} : ${battery_retry_s});
+              set_next(meal != 0 && meal - 60 < checkin ? meal - 60 : checkin);
+              id(saving_phase) = 1;
+              phase_ms = ms;
+              return;
+            }
+            case 1:
+              if (ms - phase_ms < 3000) return;
+              id(saving_goodbye).execute();
+              id(saving_phase) = 2;
+              phase_ms = ms;
+              return;
+            case 2:
+              if (ms - phase_ms < 2000) return;
+              id(saving_radio_off).execute();
+              id(saving_phase) = 3;
+              phase_ms = ms;
+              return;
+            case 3:
+              if (ms - phase_ms < 3000) return;
+              id(saving_read_clock).execute();
+              if (!id(saving_clock_ok)) {
+                clock_hold = true;
+                clock_ms = ms;
+                wake_up();
+                return;
+              }
+              id(saving_phase) = 4;
+              return;
+            default: {
+              if (!id(saving_clock_ok)) {
+                clock_hold = true;
+                clock_ms = ms;
+              }
+              const uint32_t wake = meal != 0 && meal - 60 < checkin ? meal - 60 : checkin;
+              // A next connection too far ahead: the time was set back meanwhile.
+              const bool too_far = checkin > t + std::max(${battery_checkin_s}, ${battery_retry_s});
+              if (stay || clock_hold || too_far || t >= wake) {
+                wake_up();
+                return;
+              }
+              // At most 9 minutes: a meal that is up to 15 minutes late is still served.
+              id(saving_sleep).execute(std::min<uint32_t>(wake - t, 540));
+            }
+          }
+
+binary_sensor:
+  - platform: gpio
+    id: manual_feed_button
+    use_interrupt: false  # battery saving wakes the ESP32 with this pin
+    pin:
+      number: GPIO34
+      inverted: true
+    internal: true
+    filters:
+      - delayed_on: 50ms
+    on_press:
+      - script.execute: button_hold
+      - script.execute: key_beep
+    on_release:
+      - script.stop: button_hold
+      - lambda: "id(hold_released) = true;"
+    # Short press: feeds the manual portions, or cancels the feed that is running.
+    on_click:
+      min_length: 50ms
+      max_length: 1000ms
+      then:
+        - if:
+            condition:
+              lambda: "return id(feed_script).is_running();"
+            then:
+              - lambda: "id(cancel_requested) = true;"
+            else:
+              - if:
+                  condition:
+                    switch.is_off: child_lock
+                  then:
+                    - script.execute:
+                        id: feed_script
+                        requested: !lambda "return (int) id(manual_portions).state;"
+                        hold: false
+
+  # Wi-Fi button: only beeps. Held at power-up it starts the bootloader.
+  - platform: gpio
+    id: wifi_button
+    use_interrupt: false  # battery saving wakes the ESP32 with this pin
+    pin:
+      number: GPIO0
+      inverted: true
+      ignore_strapping_warning: true
+      mode:
+        input: true
+        pullup: true
+    internal: true
+    filters:
+      - delayed_on: 50ms
+    on_press:
+      - script.execute: key_beep
+
+  - platform: gpio
+    id: rotation_sensor
+    pin:
+      number: GPIO27
+      inverted: true
+      mode:
+        input: true
+        pullup: true  # as the stock firmware
+    internal: true
+
+  - platform: gpio
+    id: food_sensor
+    pin:
+      number: GPIO14
+      mode:
+        input: true
+        pullup: true  # as the stock firmware
+    internal: true
+    on_press:
+      - lambda: |-
+          id(food_pulses) += 1;
+          if (id(motor_state) != 0) id(feed_pulses) += 1;
+
+  - platform: template
+    id: food_empty
+    name: Food possibly empty
+    device_class: problem
+
+  # Something covers the outlet while the motor is stopped: full bowl or stuck food.
+  - platform: template
+    id: outlet_blocked
+    name: Outlet blocked
+    device_class: problem
+    lambda: |-
+      if (id(motor_state) != 0 || !id(enable_sensors).state) return {}; // no power, no reading
+      return id(food_sensor).state;
+    filters:
+      - delayed_on: 2s
+      - delayed_off: 1s
+
+  # Still covered an hour later: the cat may not have eaten.
+  - platform: template
+    id: bowl_not_emptied
+    name: Bowl not emptied
+    icon: mdi:bowl-mix
+    device_class: problem
+    lambda: "return id(outlet_blocked).state;"
+    filters:
+      - delayed_on: 60min
+  - platform: template
+    id: desiccant_due
+    name: Desiccant due
+    icon: mdi:air-filter
+    device_class: problem
+  - platform: template
+    id: cleaning_due
+    name: Cleaning due
+    icon: mdi:broom
+    device_class: problem
+
+  - platform: gpio
+    id: on_battery
+    name: On battery
+    entity_category: diagnostic
+    use_interrupt: false  # battery saving wakes the ESP32 with this pin
+    pin:
+      number: GPIO21
+
+  - platform: template
+    id: power_fault
+    name: Power fault
+    device_class: problem
+    entity_category: diagnostic
+    lambda: |-
+      float v = id(supply_adc).state;
+      if (std::isnan(v)) return {};
+      return id(on_battery).state ? v > 7.0f : (v < 4.5f || v > 7.0f);
+    filters:
+      - delayed_on: 4s
+  - platform: template
+    id: low_battery
+    name: Low battery
+    device_class: battery
+    entity_category: diagnostic
+    lambda: |-
+      if (!id(on_battery).state) return false;
+      float v = id(battery_voltage).state;
+      if (std::isnan(v)) return {};
+      return v <= 5.499f;
+
+switch:
+  - platform: gpio
+    id: enable_sensors
+    pin: GPIO33
+    restore_mode: ALWAYS_ON
+    internal: true
+
+  - platform: template
+    id: skip_next_meal
+    name: Skip next meal
+    icon: mdi:skip-next
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - script.execute: publish_stats
+    on_turn_off:
+      - script.execute: publish_stats
+  - platform: template
+    id: pause_meals
+    name: Pause meals
+    icon: mdi:pause
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - script.execute: publish_stats
+    on_turn_off:
+      - script.execute: publish_stats
+  - platform: template
+    id: wait_for_outlet
+    name: Wait when the outlet is covered
+    icon: mdi:tray-alert
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+  - platform: template
+    id: auto_unjam
+    name: Automatic un-jam
+    icon: mdi:rotate-left
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+  - platform: template
+    id: power_guard
+    name: Block feeding on power fault
+    icon: mdi:power-plug-off
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: child_lock
+    name: Child lock
+    icon: mdi:lock
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: feeding_beep
+    name: Feeding beep
+    icon: mdi:volume-high
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: food_low_alarm
+    name: Food low alarm
+    icon: mdi:bell-alert
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: button_beep
+    name: Button beep
+    icon: mdi:gesture-tap-button
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  # Wins over every beep except the one that confirms a web page password reset.
+  - platform: template
+    id: mute_sounds
+    name: Mute sounds
+    icon: mdi:volume-off
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: hang_restart
+    name: Restart if the firmware hangs
+    icon: mdi:restart-alert
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - script.execute: rtc_watchdog
+    on_turn_off:
+      - script.execute: rtc_watchdog
+  # The LED also blinks when Home Assistant is not connected, not only without Wi-Fi.
+  - platform: template
+    id: led_shows_ha
+    name: LED shows Home Assistant connection
+    icon: mdi:led-on
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+
+  - platform: template
+    id: meal1_enabled
+    name: Meal 1 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: meal2_enabled
+    name: Meal 2 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: meal3_enabled
+    name: Meal 3 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: meal4_enabled
+    name: Meal 4 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: meal5_enabled
+    name: Meal 5 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: meal6_enabled
+    name: Meal 6 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: meal7_enabled
+    name: Meal 7 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: meal8_enabled
+    name: Meal 8 enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+
+  - platform: template
+    id: battery_saving
+    name: Battery saving
+    icon: mdi:battery-heart-variant
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+
+number:
+  - platform: template
+    id: portion_grams
+    name: Grams per portion
+    icon: mdi:weight-gram
+    min_value: 1
+    max_value: 50
+    step: 0.1
+    initial_value: ${grams_per_portion}
+    unit_of_measurement: g
+    mode: box
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: desiccant_days
+    name: Desiccant interval
+    icon: mdi:air-filter
+    min_value: 0
+    max_value: 365
+    step: 1
+    initial_value: 30
+    unit_of_measurement: d
+    mode: box
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: cleaning_days
+    name: Cleaning interval
+    icon: mdi:broom
+    min_value: 0
+    max_value: 365
+    step: 1
+    initial_value: 14
+    unit_of_measurement: d
+    mode: box
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: unjam_limit
+    name: Maximum un-jam attempts
+    icon: mdi:rotate-left
+    min_value: 0
+    max_value: 5
+    step: 1
+    initial_value: ${max_unjam_attempts}
+    mode: box
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: alarm_from
+    name: Food alarm from hour
+    min_value: 0
+    max_value: 23
+    step: 1
+    initial_value: 8
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: alarm_to
+    name: Food alarm to hour
+    min_value: 0
+    max_value: 24
+    step: 1
+    initial_value: 21
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: manual_portions
+    name: Manual portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_manual_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal1_portions
+    name: Meal 1 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal2_portions
+    name: Meal 2 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal3_portions
+    name: Meal 3 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal4_portions
+    name: Meal 4 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal5_portions
+    name: Meal 5 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal6_portions
+    name: Meal 6 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal7_portions
+    name: Meal 7 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: meal8_portions
+    name: Meal 8 portions
+    min_value: 1
+    max_value: ${max_portions}
+    step: 1
+    initial_value: ${default_meal_portions}
+    optimistic: true
+    restore_value: true
+    entity_category: config
+
+datetime:
+  - platform: template
+    id: meal1_time_entity
+    name: Meal 1 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal1_time}
+    entity_category: config
+  - platform: template
+    id: meal2_time_entity
+    name: Meal 2 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal2_time}
+    entity_category: config
+  - platform: template
+    id: meal3_time_entity
+    name: Meal 3 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal3_time}
+    entity_category: config
+  - platform: template
+    id: meal4_time_entity
+    name: Meal 4 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal4_time}
+    entity_category: config
+  - platform: template
+    id: meal5_time_entity
+    name: Meal 5 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal5_time}
+    entity_category: config
+  - platform: template
+    id: meal6_time_entity
+    name: Meal 6 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal6_time}
+    entity_category: config
+  - platform: template
+    id: meal7_time_entity
+    name: Meal 7 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal7_time}
+    entity_category: config
+  - platform: template
+    id: meal8_time_entity
+    name: Meal 8 time
+    type: time
+    optimistic: true
+    restore_value: true
+    initial_value: ${meal8_time}
+    entity_category: config
+
+button:
+  - platform: template
+    name: Feed now
+    on_press:
+      - script.execute:
+          id: feed_script
+          requested: !lambda "return (int) id(manual_portions).state;"
+          hold: false
+  - platform: template
+    name: Cancel feed
+    icon: mdi:stop
+    on_press:
+      - lambda: "if (id(feed_script).is_running()) id(cancel_requested) = true;"
+  - platform: template
+    name: Desiccant replaced
+    icon: mdi:air-filter
+    on_press:
+      - lambda: |-
+          auto now = id(local_time).utcnow();
+          if (!now.is_valid()) return;
+          id(stats)[6] = now.timestamp;
+          id(save_stats).execute();
+          id(publish_stats).execute();
+  - platform: template
+    name: Feeder cleaned
+    icon: mdi:broom
+    on_press:
+      - lambda: |-
+          auto now = id(local_time).utcnow();
+          if (!now.is_valid()) return;
+          id(stats)[7] = now.timestamp;
+          id(save_stats).execute();
+          id(publish_stats).execute();
+  - platform: restart
+    name: Restart
+
+text_sensor:
+  - platform: template
+    id: last_result
+    name: Last feed result
+  - platform: template
+    id: last_feed_time
+    name: Last feed time
+    icon: mdi:clock-check
+    device_class: timestamp
+  - platform: template
+    id: next_meal
+    name: Next meal
+    icon: mdi:clock-start
+    device_class: timestamp
+  - platform: template
+    id: last_fault
+    name: Last fault
+    icon: mdi:alert-circle-outline
+    entity_category: diagnostic
+  - platform: debug
+    reset_reason:
+      name: Last restart reason
+      icon: mdi:restart-alert
+  - platform: version
+    name: ESPHome version
+
+  # mains, battery (saving off, or not started yet) or battery_saving
+  - platform: template
+    id: power_mode
+    name: Power mode
+    icon: mdi:power-plug-battery
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    id: next_wake
+    name: Next wake
+    icon: mdi:alarm
+    device_class: timestamp
+    entity_category: diagnostic
+    update_interval: never
+
+sensor:
+  # Motor current: shunt on GPIO32, read by the motor control only.
+  - platform: adc
+    id: motor_current
+    internal: true
+    pin: GPIO32
+    attenuation: 0db
+    samples: 16
+    update_interval: never
+  # Voltages behind a 147/47 divider.
+  - platform: adc
+    id: supply_adc
+    internal: true
+    pin: GPIO39
+    attenuation: 12db
+    samples: 4
+    update_interval: 1s
+    filters:
+      - multiply: 3.12766
+  - platform: copy
+    source_id: supply_adc
+    name: Supply voltage
+    entity_category: diagnostic
+    accuracy_decimals: 2
+    filters:
+      - or:
+          - throttle: 60s
+          - delta: 0.2
+  - platform: adc
+    id: battery_voltage
+    name: Battery voltage
+    pin: GPIO36
+    attenuation: 12db
+    entity_category: diagnostic
+    accuracy_decimals: 2
+    update_interval: 60s
+    filters:
+      - multiply: 3.12766
+      - lambda: |-  # ignore dips while the motor runs
+          if (id(motor_state) != 0) return {};
+          return x;
+  - platform: template
+    id: food_today
+    name: Food today
+    icon: mdi:bowl-mix
+    unit_of_measurement: g
+    accuracy_decimals: 0
+    state_class: total_increasing
+  - platform: template
+    id: food_month
+    name: Food this month
+    icon: mdi:calendar-month
+    unit_of_measurement: g
+    accuracy_decimals: 0
+    state_class: total_increasing
+  - platform: template
+    id: desiccant_left
+    name: Desiccant days left
+    icon: mdi:air-filter
+    unit_of_measurement: d
+    accuracy_decimals: 0
+    entity_category: diagnostic
+  - platform: template
+    id: cleaning_left
+    name: Cleaning days left
+    icon: mdi:broom
+    unit_of_measurement: d
+    accuracy_decimals: 0
+    entity_category: diagnostic
+  - platform: template
+    id: last_peak_current
+    name: Last feed peak motor current
+    icon: mdi:current-dc
+    unit_of_measurement: mV
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+  - platform: template
+    id: last_min_supply
+    name: Last feed minimum supply voltage
+    device_class: voltage
+    unit_of_measurement: V
+    accuracy_decimals: 2
+    state_class: measurement
+    entity_category: diagnostic
+  - platform: template
+    id: last_unjam_attempts
+    name: Last feed un-jam attempts
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+  - platform: template
+    id: last_sensor_pulses
+    name: Last feed food sensor pulses
+    icon: mdi:counter
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+  - platform: template
+    id: last_portions_with_food
+    name: Last feed portions with food
+    accuracy_decimals: 0
+    state_class: measurement
+  - platform: template
+    id: last_portions
+    name: Last feed portions
+    accuracy_decimals: 0
+    state_class: measurement
+  - platform: template
+    id: portions_today
+    name: Portions today
+    accuracy_decimals: 0
+    state_class: total
+  - platform: wifi_signal
+    name: Wi-Fi signal
+    update_interval: 60s
+  - platform: uptime
+    name: Uptime
