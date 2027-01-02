@@ -11,10 +11,10 @@ folder per device under `src/docs/devices/<DeviceName>/`, each with an `index.md
 one or more example `.yaml` config files pulled into the page with fenced code blocks.
 
 Review PRs against the rules below. They mirror what CI enforces (`npm run validate-devices`,
-`npm run validate-yaml`, `npm run lint-frontmatter`, markdownlint, yamllint, and the external
-link check) plus the pull request template checklist and the Made for ESPHome standard, so a
-clean review here should mean a green CI run. Prefer citing the specific rule and file:line
-when requesting a change.
+`npm run validate-yaml`, `npm run validate-esphome`, `npm run lint-frontmatter`, markdownlint,
+yamllint, and the external link check) plus the pull request template checklist and the Made
+for ESPHome standard, so a clean review here should mean a green CI run. Prefer citing the
+specific rule and file:line when requesting a change.
 
 ## What to look at first
 
@@ -24,6 +24,11 @@ when requesting a change.
    separate PRs. General code-quality changes may span several devices if related.
 3. Identify every added or changed file. Only review what the diff touches. Do not flag
    pre-existing issues on untouched pages.
+4. Check the title names the device by its frontmatter `title`: `Add <Device Name>`,
+   `Update <Device Name> - <what changed>`, `Remove <Device Name>`, or an imperative summary for a
+   cross-device cleanup. Never a file name (`index.md`, `config.yaml`), a branch name, "new device",
+   or a title that doesn't name the device. Suggest a conforming title when it breaks these rules;
+   a bad title alone doesn't block a merge.
 
 ## Page structure and YAML fences
 
@@ -50,6 +55,12 @@ The first config is the bare hardware definition a user starts from. In `config.
 Richer examples (automations, Home Assistant integration, extra components) belong in
 **separate** `file=` config blocks later on the page, not in `config.yaml`.
 
+## ESPHome validity and Device Builder import
+
+`npm run validate-esphome`: each `file=` yaml passes `esphome config` (an add-on file without
+`esphome: name:` is checked merged onto `config.yaml`), and the page must import into the ESPHome
+Device Builder; the check prints why not.
+
 ## Secrets, passwords, and network config (all example YAML)
 
 - No `!secret` references **anywhere** in any example YAML.
@@ -61,7 +72,8 @@ Richer examples (automations, Home Assistant integration, extra components) belo
 Required keys: `title`, `date-published`, `type`, `standard`. Also check:
 
 - `date-published` is `YYYY-MM-DD` with zero-padded month and day (e.g. `2025-07-04`), a valid
-  date, and not in the future.
+  date, and a date that has already started somewhere in the world (up to UTC+14 is allowed, so the
+  author's local date is fine).
 - `type` is one of the allowed device types, and `board` (if present) is an allowed board value
   (see `src/utils/validFrontmatter`).
 - `difficulty`, if present, is an integer 1-5.
@@ -80,6 +92,10 @@ Required keys: `title`, `date-published`, `type`, `standard`. Also check:
 
 These represent the ESPHome quality standard. When the frontmatter has `made-for-esphome: true`,
 check **every** item in [`.github/made-for-esphome-checklist.md`](../../made-for-esphome-checklist.md).
+The upstream config the page links with `url=` is the firmware the device ships with: review it only
+against that checklist. The rules for yaml files in the repo (hardware-only `config.yaml`, no
+`web_server:`) do not apply to it, so `web_server:` (with its `ota` `platform: web_server`),
+`captive_portal:`, `api:`, `external_components:` and remote `packages:` there are fine. Don't flag them.
 Key points:
 
 - Powered by an ESP32 or a supported variant (C3, C6, S2, S3, and similar), running ESPHome
@@ -88,10 +104,14 @@ Key points:
 - The ESPHome configuration is open source. At least one ` ```yaml url=… ` fence points at a
   `.yaml` file in the manufacturer's GitHub, Codeberg, or GitLab repo so the rendered page shows
   the live upstream config.
-- Wi-Fi devices include `esp32_improv:`, and `improv_serial:` when there is a USB port.
-- The device can be "taken control" of via the ESPHome Builder: `dashboard_import:`, the
+- Wi-Fi devices include `improv_ble:` (`esp32_improv:` is the deprecated spelling), and `improv_serial:`
+  when there is a USB port.
+- The device can be "taken control" of via the ESPHome Builder: `dashboard_import:` (its
+  `package_import_url` must resolve to the config file, case-sensitively), the
   `ota.esphome` component, serial flashing not disabled, and OTA updates via the
-  `update.http_request` component.
+  `update.http_request` component. Signed firmware with no network OTA may omit `ota.esphome` only when the config
+  enables `esp32: framework: advanced: signed_ota_verification:` and has `improv_serial:`, and the device flashes
+  over USB with no keys or disassembly; the package that taking control imports must still contain `ota.esphome`.
 - No secrets (not even `!secret wifi_ssid` / `!secret wifi_password`), no passwords, no static
   IPs. The config must be valid and compile and run **without any user changes** after taking
   control. Every entity/component must have an `id`.

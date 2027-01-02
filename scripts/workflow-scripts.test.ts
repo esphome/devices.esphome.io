@@ -22,6 +22,7 @@ const feedbackScript = require("../.github/scripts/mfe-review-feedback.cjs");
 const commandScript = require("../.github/scripts/mfe-review-command.cjs");
 const intakeScript = require("../.github/scripts/mfe-intake.cjs");
 const promoteScript = require("../.github/scripts/mfe-promote.cjs");
+const demoteScript = require("../.github/scripts/mfe-conflict-demote.cjs");
 
 type Call = { method: string; args: unknown };
 
@@ -47,9 +48,14 @@ function makeGithub(opts: {
   // Tag the list functions so paginate can dispatch reviews vs comments.
   const listReviews = Object.assign(() => {}, { _kind: "reviews" });
   const listComments = Object.assign(() => {}, { _kind: "comments" });
+  const listPulls = Object.assign(() => {}, { _kind: "pulls" });
   const github = {
     paginate: async (fn: { _kind?: string }) =>
-      fn && fn._kind === "comments" ? opts.comments ?? [] : opts.reviews ?? [],
+      fn && fn._kind === "pulls"
+        ? runPulls()
+        : fn && fn._kind === "comments"
+          ? opts.comments ?? []
+          : opts.reviews ?? [],
     rest: {
       repos: {
         getCollaboratorPermissionLevel: async (args: unknown) => {
@@ -64,6 +70,7 @@ function makeGithub(opts: {
         },
       },
       pulls: {
+        list: listPulls,
         listReviews,
         createReview: record("createReview"),
         updateReview: record("updateReview"),
@@ -107,24 +114,47 @@ function freshCore() {
     setFailed(m: string) {
       (this._failed as string[]).push(m);
     },
+    setOutput(name: string, value: string) {
+      (this._outputs as Record<string, string>)[name] = value;
+    },
     _warned: [] as string[],
     _failed: [] as string[],
+    _outputs: {} as Record<string, string>,
   };
 }
 
-const context = { repo: { owner: "esphome", repo: "esphome-devices" } };
+// The PR the triggering run belongs to, as the scripts resolve it from
+// context.payload.workflow_run (never from the artifact). null = no open PR.
+let runPrNumber: number | null = 42;
+const RUN = {
+  head_sha: "sha1", // the PR head the mocks return
+  head_branch: "add-device",
+  head_repository: { full_name: "fork/esphome-devices", owner: { login: "fork" } },
+};
+const runPulls = () =>
+  runPrNumber === null
+    ? []
+    : [{ number: runPrNumber, head: { sha: RUN.head_sha, ref: RUN.head_branch, repo: { full_name: RUN.head_repository.full_name } } }];
+
+const context = {
+  repo: { owner: "esphome", repo: "esphome-devices" },
+  payload: { workflow_run: RUN },
+};
 
 // --- feedback script -------------------------------------------------------
 
-// `status` writes mfe-status.txt (the review verdict); pass `undefined` to omit
-// it entirely (simulating a crashed run).
+// `prNumber` is the triggering run's PR (non-numeric means no matching PR); the
+// artifact itself only gets a decoy number. `status` writes mfe-status.txt (the
+// review verdict); pass `undefined` to omit it entirely (a crashed run).
 function withArtifact(
   prNumber: string,
   report: string | null,
   status?: string
 ): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mfe-art-"));
-  fs.writeFileSync(path.join(dir, "pr-number.txt"), prNumber + "\n");
+  // A decoy: the scripts must take the PR from the run, never this file.
+  fs.writeFileSync(path.join(dir, "pr-number.txt"), "999\n");
+  runPrNumber = /^\d+$/.test(prNumber) ? Number(prNumber) : null;
   if (report !== null) fs.writeFileSync(path.join(dir, "mfe-review-report.md"), report);
   if (status !== undefined) fs.writeFileSync(path.join(dir, "mfe-status.txt"), status + "\n");
   process.env.MFE_ARTIFACT_DIR = dir;
@@ -295,13 +325,22 @@ test("feedback: crashed run (no status file) does NOT dismiss", async () => {
   assert.equal(c._warned.length, 1);
 });
 
-test("feedback: unreadable PR number -> setFailed", async () => {
+test("feedback: no open PR matches the run's head -> nothing posted", async () => {
   withArtifact("not-a-number", "## body", "changes");
   const { github, calls } = makeGithub({ reviews: [] });
   const c = freshCore();
   await feedbackScript({ github, context, core: c });
-  assert.equal(c._failed.length, 1);
+  assert.equal(c._failed.length, 0);
   assert.equal(calls.length, 0);
+});
+
+test("feedback: the artifact's PR number is ignored in favour of the run's PR", async () => {
+  withArtifact("999", "## report body", "changes");
+  runPrNumber = 42;
+  const { github, calls } = makeGithub({ reviews: [] });
+  await feedbackScript({ github, context, core: freshCore() });
+  const review = calls.find((c) => c.method === "createReview");
+  assert.equal((review?.args as { pull_number: number }).pull_number, 42);
 });
 
 // --- command script --------------------------------------------------------
@@ -726,29 +765,36 @@ test("intake: a non-404 error from the contents API propagates", async () => {
 // --- promote script --------------------------------------------------------
 
 type CheckRun = {
+  name?: string;
   status: string;
   conclusion?: string | null;
   app?: { slug: string };
 };
 
 type PullRequest = {
+  number?: number;
   state?: string;
   draft?: boolean;
   node_id?: string;
   head?: { sha: string };
   labels?: { name: string }[];
+  user?: { type: string };
+  mergeable?: boolean | null;
 };
 
-// Mock for the promote script. `pr` seeds pulls.get, `checks` seeds
+// Mock for the promote script. `pr` seeds pulls.get (`prs` seeds successive
+// calls, the last one repeating), `checks` seeds
 // paginate(checks.listForRef), `events` seeds paginate(issues.listEvents) and
 // `removeError` makes removeLabel throw with that HTTP status.
 function makePromoteGithub(
   opts: {
     pr?: PullRequest;
+    prs?: PullRequest[];
     checks?: CheckRun[];
     events?: unknown[];
     removeError?: number;
     graphqlError?: string;
+    addLabelsError?: string;
   } = {}
 ) {
   const calls: Call[] = [];
@@ -756,6 +802,8 @@ function makePromoteGithub(
   const listEvents = Object.assign(() => {}, { _kind: "events" });
   const github = {
     paginate: async (fn: { _kind?: string }, args: unknown) => {
+      // The run-PR lookup isn't a promote decision; keep it out of `calls`.
+      if (fn._kind === "pulls") return runPulls();
       calls.push({ method: `paginate:${fn._kind}`, args });
       return fn._kind === "checks" ? opts.checks ?? [] : opts.events ?? [];
     },
@@ -767,15 +815,22 @@ function makePromoteGithub(
     rest: {
       checks: { listForRef },
       pulls: {
+        list: Object.assign(() => {}, { _kind: "pulls" }),
         get: async (args: unknown) => {
           calls.push({ method: "pulls.get", args });
+          if (opts.prs) return { data: opts.prs.length > 1 ? opts.prs.shift() : opts.prs[0] };
           return { data: opts.pr ?? makePr([]) };
+        },
+        requestReviewers: async (args: unknown) => {
+          calls.push({ method: "requestReviewers", args });
+          return { data: {} };
         },
       },
       issues: {
         listEvents,
         addLabels: async (args: unknown) => {
           calls.push({ method: "addLabels", args });
+          if (opts.addLabelsError) throw new Error(opts.addLabelsError);
           return { data: {} };
         },
         removeLabel: async (args: unknown) => {
@@ -795,14 +850,17 @@ function makePromoteGithub(
 
 function makePr(
   labelNames: string[],
-  extra: { state?: string; draft?: boolean } = {}
+  extra: { state?: string; draft?: boolean; authorType?: string; mergeable?: boolean | null } = {}
 ): PullRequest {
   return {
+    mergeable: extra.mergeable === undefined ? true : extra.mergeable,
+    number: 42,
     state: extra.state ?? "open",
     draft: extra.draft ?? false,
     node_id: "PR_node",
     head: { sha: "sha1" },
     labels: labelNames.map((name) => ({ name })),
+    user: { type: extra.authorType ?? "User" },
   };
 }
 
@@ -818,7 +876,7 @@ const draftedBy = (type: string) => [
   { event: "convert_to_draft", actor: { type } },
 ];
 
-// The promote script only needs pr-number.txt out of the review artifact.
+// Sets the mocked run's PR; promote reads nothing from the artifact.
 const withPrNumber = (prNumber: string) => withArtifact(prNumber, null, "pass");
 
 test("promote: all checks green -> adds the pending label", async () => {
@@ -847,13 +905,43 @@ test("promote: a green draft the bot created is marked ready for review", async 
     checks: [ga("completed", "success")],
     events: draftedBy("Bot"),
   });
-  await promoteScript({ github, context, core: freshCore() });
+  const core = freshCore();
+  await promoteScript({ github, context, core });
   const graphql = calls.filter((c) => c.method === "graphql");
   assert.equal(graphql.length, 1);
   const gql = graphql[0].args as { query: string; vars: { id: string } };
   assert.ok(gql.query.includes("markPullRequestReadyForReview"));
   assert.equal(gql.vars.id, "PR_node");
   assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
+  // Its ready_for_review event triggers no workflow, so the job asks Copilot.
+  assert.deepEqual(core._outputs, { "marked-ready": "42" });
+  assert.equal(calls.filter((c) => c.method === "requestReviewers").length, 0);
+});
+
+test("promote: a label write failing after the PR is marked ready keeps its Copilot handoff", async () => {
+  withPrNumber("42");
+  const { github } = makePromoteGithub({
+    pr: makePr([MFE], { draft: true }),
+    checks: [ga("completed", "success")],
+    events: draftedBy("Bot"),
+    addLabelsError: "HTTP 502",
+  });
+  const core = freshCore();
+  await assert.rejects(promoteScript({ github, context, core }), /HTTP 502/);
+  assert.deepEqual(core._outputs, { "marked-ready": "42" });
+});
+
+test("promote: a bot-authored draft is marked ready without a Copilot handoff", async () => {
+  withPrNumber("42");
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE], { draft: true, authorType: "Bot" }),
+    checks: [ga("completed", "success")],
+    events: draftedBy("Bot"),
+  });
+  const core = freshCore();
+  await promoteScript({ github, context, core });
+  assert.equal(calls.filter((c) => c.method === "graphql").length, 1);
+  assert.deepEqual(core._outputs, {});
 });
 
 test("promote: a draft a human created stays a draft", async () => {
@@ -942,6 +1030,238 @@ test("promote: no check runs at all is not a pass", async () => {
   assert.equal(calls.filter((c) => c.method === "removeLabel").length, 1);
 });
 
+test("promote: merge conflicts remove the pending label from a green PR", async () => {
+  withPrNumber("42");
+  const infos: string[] = [];
+  const core = { ...freshCore(), info: (m: string) => infos.push(m) };
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE, PENDING], { mergeable: false }),
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  const removed = calls.filter((c) => c.method === "removeLabel");
+  assert.equal(removed.length, 1);
+  assert.equal((removed[0].args as { name: string }).name, PENDING);
+  assert.ok(infos.some((m) => m.includes("merge conflicts, removed")));
+});
+
+test("promote: merge conflicts keep a green bot draft a draft", async () => {
+  withPrNumber("42");
+  const infos: string[] = [];
+  const core = { ...freshCore(), info: (m: string) => infos.push(m) };
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE], { draft: true, mergeable: false }),
+    checks: [ga("completed", "success")],
+    events: draftedBy("Bot"),
+  });
+  await promoteScript({ github, context, core });
+  assert.equal(calls.filter((c) => c.method === "graphql").length, 0);
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.ok(infos.some((m) => m.includes("merge conflicts on PR #42")));
+});
+
+// Records the delays the promote script waits for, without waiting.
+function fakeSleep() {
+  const waits: number[] = [];
+  return { waits, sleep: async (ms: number) => void waits.push(ms) };
+}
+
+test("promote: a green PR waits for unknown mergeability, then is promoted", async () => {
+  withPrNumber("42");
+  const { waits, sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    prs: [
+      makePr([MFE], { mergeable: null }),
+      makePr([MFE], { mergeable: null }),
+      makePr([MFE], { mergeable: true }),
+    ],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(waits.length, 2);
+  assert.equal(calls.filter((c) => c.method === "pulls.get").length, 3);
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
+});
+
+test("promote: mergeability found to be a conflict after waiting holds the PR back", async () => {
+  withPrNumber("42");
+  const { sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE, PENDING], { mergeable: null }), makePr([MFE, PENDING], { mergeable: false })],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.equal(calls.filter((c) => c.method === "removeLabel").length, 1);
+});
+
+test("promote: mergeability still unknown after the retries leaves the PR as it is", async () => {
+  withPrNumber("42");
+  const infos: string[] = [];
+  const core = { ...freshCore(), info: (m: string) => infos.push(m) };
+  const { waits, sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE, PENDING], { draft: true, mergeable: null }),
+    checks: [ga("completed", "success")],
+    events: draftedBy("Bot"),
+  });
+  await promoteScript({ github, context, core, sleep });
+  assert.deepEqual(waits, [3000, 3000, 3000, 3000, 3000]);
+  assert.equal(calls.filter((c) => c.method === "pulls.get").length, 6);
+  assert.equal(calls.filter((c) => c.method === "graphql").length, 0);
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.equal(calls.filter((c) => c.method === "removeLabel").length, 0);
+  assert.ok(infos.some((m) => m.includes("leaving it as it is")));
+});
+
+test("promote: a head that moves while waiting for mergeability is left alone", async () => {
+  withPrNumber("42");
+  const { sleep } = fakeSleep();
+  const moved = { ...makePr([MFE], { mergeable: true }), head: { sha: "sha2" } };
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE], { mergeable: null }), moved],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.equal(calls.filter((c) => c.method === "removeLabel").length, 0);
+});
+
+test("promote: a PR that loses made-for-esphome while waiting is left alone", async () => {
+  withPrNumber("42");
+  const { sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE], { mergeable: null }), makePr([], { mergeable: true })],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+});
+
+test("promote: a pending label added while waiting is not added again", async () => {
+  withPrNumber("42");
+  const { sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE], { mergeable: null }), makePr([MFE, PENDING], { mergeable: true })],
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+});
+
+test("promote: failing checks do not wait for unknown mergeability", async () => {
+  withPrNumber("42");
+  const { waits, sleep } = fakeSleep();
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE, PENDING], { mergeable: null }),
+    checks: [ga("completed", "failure")],
+  });
+  await promoteScript({ github, context, core: freshCore(), sleep });
+  assert.equal(waits.length, 0);
+  assert.equal(calls.filter((c) => c.method === "removeLabel").length, 1);
+});
+
+test("promote: by default it really waits before asking for mergeability again", async () => {
+  withPrNumber("42");
+  const { github, calls } = makePromoteGithub({
+    prs: [makePr([MFE], { mergeable: null }), makePr([MFE], { mergeable: true })],
+    checks: [ga("completed", "success")],
+  });
+  const started = Date.now();
+  await promoteScript({ github, context, core: freshCore() });
+  assert.ok(Date.now() - started >= 2900);
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
+});
+
+test("promote: a retired Merge conflicts check no longer counts", async () => {
+  withPrNumber("42");
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE]),
+    checks: [
+      ga("completed", "success"),
+      { ...ga("completed", "failure"), name: "Merge conflicts" },
+    ],
+  });
+  await promoteScript({ github, context, core: freshCore() });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
+});
+
+test("promote: a retired Merge conflicts check alone is not a pass", async () => {
+  withPrNumber("42");
+  const { github, calls } = makePromoteGithub({
+    pr: makePr([MFE]),
+    checks: [{ ...ga("completed", "success"), name: "Merge conflicts" }],
+  });
+  await promoteScript({ github, context, core: freshCore() });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+});
+
+// --- conflict demote script --------------------------------------------------
+
+// Mock for the demote script: `items` seeds paginate(issues.listForRepo).
+function makeDemoteGithub(items: unknown[], removeError?: number) {
+  const calls: Call[] = [];
+  const listForRepo = () => {};
+  const github = {
+    paginate: async (fn: unknown, args: unknown) => {
+      assert.equal(fn, listForRepo);
+      calls.push({ method: "listForRepo", args });
+      return items;
+    },
+    rest: {
+      issues: {
+        listForRepo,
+        removeLabel: async (args: unknown) => {
+          calls.push({ method: "removeLabel", args });
+          if (removeError) {
+            throw Object.assign(new Error("removeLabel failed"), { status: removeError });
+          }
+          return { data: {} };
+        },
+      },
+    },
+  };
+  return { github, calls };
+}
+
+test("demote: removes the pending label from conflicting pull requests only", async () => {
+  const { github, calls } = makeDemoteGithub([
+    { number: 7, pull_request: {} },
+    { number: 8 }, // an issue that happens to carry both labels
+    { number: 9, pull_request: {} },
+  ]);
+  await demoteScript({ github, context, core: freshCore() });
+  const list = calls.find((c) => c.method === "listForRepo");
+  assert.deepEqual(list?.args, {
+    owner: "esphome",
+    repo: "esphome-devices",
+    state: "open",
+    labels: "has-conflicts,made-for-esphome-pending",
+    per_page: 100,
+  });
+  const removed = calls.filter((c) => c.method === "removeLabel").map((c) => c.args);
+  assert.deepEqual(
+    removed.map((a) => (a as { issue_number: number }).issue_number),
+    [7, 9]
+  );
+  assert.ok(removed.every((a) => (a as { name: string }).name === PENDING));
+});
+
+test("demote: nothing to do when no pull request has both labels", async () => {
+  const infos: string[] = [];
+  const core = { ...freshCore(), info: (m: string) => infos.push(m) };
+  const { github, calls } = makeDemoteGithub([]);
+  await demoteScript({ github, context, core });
+  assert.equal(calls.filter((c) => c.method === "removeLabel").length, 0);
+  assert.ok(infos[0].startsWith("No open pull request"));
+});
+
+test("demote: a label already gone (404) is not an error", async () => {
+  const { github } = makeDemoteGithub([{ number: 7, pull_request: {} }], 404);
+  await demoteScript({ github, context, core: freshCore() });
+});
+
 test("promote: non-Actions check runs are ignored", async () => {
   withPrNumber("42");
   const { github, calls } = makePromoteGithub({
@@ -987,12 +1307,12 @@ test("promote: a closed PR is left alone", async () => {
   assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
 });
 
-test("promote: an unreadable PR number -> setFailed", async () => {
+test("promote: no open PR matches the run's head -> nothing done", async () => {
   withPrNumber("not-a-number");
   const { github, calls } = makePromoteGithub({ pr: makePr([MFE]) });
   const core = freshCore();
   await promoteScript({ github, context, core });
-  assert.equal(core._failed.length, 1);
+  assert.equal(core._failed.length, 0);
   assert.equal(calls.length, 0);
 });
 
@@ -1020,25 +1340,6 @@ test("promote: any other removeLabel error propagates", async () => {
   );
 });
 
-test("promote: falls back to ./artifact when MFE_ARTIFACT_DIR is unset", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mfe-cwd-"));
-  fs.mkdirSync(path.join(dir, "artifact"));
-  fs.writeFileSync(path.join(dir, "artifact", "pr-number.txt"), "42\n");
-  delete process.env.MFE_ARTIFACT_DIR;
-  const cwd = process.cwd();
-  process.chdir(dir);
-  try {
-    const { github, calls } = makePromoteGithub({
-      pr: makePr([MFE]),
-      checks: [ga("completed", "success")],
-    });
-    await promoteScript({ github, context, core: freshCore() });
-    assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
-  } finally {
-    process.chdir(cwd);
-  }
-});
-
 test("promote: a failed ready-for-review mutation warns instead of throwing", async () => {
   withPrNumber("42");
   const { github, calls } = makePromoteGithub({
@@ -1051,6 +1352,18 @@ test("promote: a failed ready-for-review mutation warns instead of throwing", as
   await promoteScript({ github, context, core });
   assert.equal(core._warned.length, 1);
   assert.ok(core._warned[0].includes("not a draft"));
-  // The label still goes on.
+  // The label still goes on; the job that won the race requests the review.
   assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
+  assert.deepEqual(core._outputs, {});
+});
+
+test("promote: a PR that moved past the run's commit is left alone", async () => {
+  withPrNumber("42");
+  const { github, calls } = makePromoteGithub({
+    pr: { ...makePr([MFE]), head: { sha: "newer" } },
+    checks: [ga("completed", "success")],
+  });
+  await promoteScript({ github, context, core: freshCore() });
+  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.equal(calls.filter((c) => c.method.startsWith("paginate:")).length, 0);
 });

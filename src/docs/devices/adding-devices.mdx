@@ -278,6 +278,14 @@ Additional yaml files (e.g. `voice-assistant.yaml`, `battery-percentage.yaml`) c
 automations, or anything else specific to one feature — they just have to be valid YAML and follow the
 no-passwords / no-`!secret` rules.
 
+### ESPHome and Device Builder checks
+
+`npm run validate-esphome` runs on every device folder a pull request touches. Each yaml referenced with `file=`
+must pass `esphome config`: `config.yaml` (and any file with its own `esphome: name:`) on its own, and other files
+merged onto `config.yaml`. Each is checked with the `logger:`, `api:`, `ota:` and Wi-Fi a user's config adds,
+where the files (or the local packages they include) don't already have them. The page must also import into the
+[ESPHome Device Builder](https://github.com/esphome/device-builder); the check prints why not.
+
 If you have inline yaml in an existing markdown page, extract it to files with `npm run extract-yaml -- <path>`.
 The script is idempotent — it leaves already-migrated fences alone and writes the first fence on each page as
 `config.yaml`. Quotes around the file attribute are optional (`file=config.yaml` and `file="config.yaml"` both
@@ -356,6 +364,10 @@ Pages that opt into [Made for ESPHome](https://devices.esphome.io/made-for-espho
 allowlist. The programme requires the firmware config to be open and reachable; a live link to the upstream yaml
 is how we surface that on the device page. `npm run validate-yaml` enforces this on every PR that adds or modifies
 a made-for-esphome page.
+
+That upstream config is the firmware the device ships with, so it is checked against the Made for ESPHome
+checklist rather than the example-config rules above. `web_server:` (with its `ota` `platform: web_server`),
+`captive_portal:`, `api:`, `external_components:` and remote `packages:` are fine in it.
 
 ## Images
 
