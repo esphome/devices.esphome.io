@@ -1,0 +1,52 @@
+esphome:
+  name: whd01
+  friendly_name: WHD01 Mini Smart Switch
+
+bk72xx:
+  board: generic-bk7238-tuya
+
+wifi:
+  ap:
+
+logger:
+  level: INFO
+
+binary_sensor:
+  - platform: gpio
+    id: button
+    name: Button
+    pin:
+      number: P9
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 50ms
+    on_press:
+      - switch.toggle: relay
+
+  - platform: gpio
+    id: s1_s2
+    name: S1-S2 input
+    pin:
+      number: P14
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 50ms
+    on_press:
+      - switch.toggle: relay
+
+light:
+  - platform: status_led
+    id: led_status
+    name: Status LED
+    pin:
+      number: P8
+      inverted: true
+
+switch:
+  - platform: gpio
+    id: relay
+    name: Relay
+    pin: P24
+    restore_mode: ALWAYS_OFF
