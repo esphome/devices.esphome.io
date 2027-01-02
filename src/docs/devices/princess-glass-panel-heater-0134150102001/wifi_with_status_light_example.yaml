@@ -1,0 +1,21 @@
+wifi:
+  ssid: "wifi_ssid"
+  ap:
+    ssid: "princess_heater_setup"
+  on_connect:
+    then:
+      - script.execute: wifi_connected
+
+  on_disconnect:
+    then:
+      - script.execute: wifi_disconnected
+script:
+  - id: wifi_connected
+    then:
+      - uart.write:
+          data: [0x55, 0xAA, 0x00, 0x03, 0x00, 0x01, 0x03, 0x06]
+
+  - id: wifi_disconnected
+    then:
+      - uart.write:
+          data: [0x55, 0xAA, 0x00, 0x03, 0x00, 0x01, 0x00, 0x03]
