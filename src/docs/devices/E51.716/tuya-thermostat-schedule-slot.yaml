@@ -1,0 +1,56 @@
+defaults:
+  slot: "1"
+  name: "Weekday"
+
+esphome:
+  on_boot:
+    - lambda:
+        id(schedule_bus)->add_on_event_callback([](StringRef) {
+          id(schedule_${slot}_time)->update();
+          id(schedule_${slot}_temp)->update();
+        });
+
+number:
+  - platform: template
+    name: ${name} ${slot} Temperature
+    id: schedule_${slot}_temp
+    min_value: 15
+    max_value: 25
+    step: 0.5
+    set_action:
+      - lambda:
+          if (id(schedule_data).size() != 32) return;
+          const uint8_t shift = (${slot}-1)*4, ht = shift + 2, lt = shift + 3;
+          const uint8_t TEMPERATURE_DIVIDER = 10;
+          const uint16_t t = x * TEMPERATURE_DIVIDER;
+
+          id(schedule_data)[ht] = t >> 8;
+          id(schedule_data)[lt] = t & 0xff;
+      - script.execute: schedule_set
+    lambda:
+      if (id(schedule_data).size() != 32) return {};
+      const uint8_t shift = (${slot}-1)*4, ht = shift + 2, lt = shift + 3;
+      const float TEMPERATURE_MULTIPLIER = .1;
+
+      return ((uint16_t)id(schedule_data)[ht] << 8 | id(schedule_data)[lt] ) * TEMPERATURE_MULTIPLIER;
+    update_interval: never
+
+datetime:
+  - platform: template
+    type: time
+    name: ${name} ${slot} Time
+    id: schedule_${slot}_time
+    set_action:
+      - lambda: |-
+          if (id(schedule_data).size() != 32) return;
+          const uint8_t shift = (${slot}-1)*4, hour = shift + 0, minute = shift + 1;
+          id(schedule_data)[hour] = x.hour;
+          id(schedule_data)[minute] = x.minute;
+      - script.execute: schedule_set
+    lambda: |-
+      if (id(schedule_data).size() != 32) return {};
+      const uint8_t shift = (${slot}-1)*4, hour = shift + 0, minute = shift + 1;
+      return ESPTime { .second = 0,
+                       .minute = id(schedule_data)[minute],
+                       .hour = id(schedule_data)[hour] };
+    update_interval: never

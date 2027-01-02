@@ -1,0 +1,65 @@
+defaults:
+  tuya_id: "mcu"
+
+packages:
+  - !include
+    file: tuya-thermostat-schedule-slot.yaml
+    vars:
+      slot: 1
+  - !include
+    file: tuya-thermostat-schedule-slot.yaml
+    vars:
+      slot: 2
+  - !include
+    file: tuya-thermostat-schedule-slot.yaml
+    vars:
+      slot: 3
+  - !include
+    file: tuya-thermostat-schedule-slot.yaml
+    vars:
+      slot: 4
+  - !include
+    file: tuya-thermostat-schedule-slot.yaml
+    vars:
+      slot: 5
+  - !include
+    file: tuya-thermostat-schedule-slot.yaml
+    vars:
+      slot: 6
+  - !include
+    file: tuya-thermostat-schedule-slot.yaml
+    vars:
+      slot: 7
+      name: Weekend
+  - !include
+    file: tuya-thermostat-schedule-slot.yaml
+    vars:
+      slot: 8
+      name: Weekend
+
+globals:
+  - id: schedule_data
+    type: std::vector<uint8_t>
+
+event:
+  - id: schedule_bus
+    platform: template
+    event_types: ["update"]
+
+script:
+  - id: schedule_set
+    then:
+      - lambda:
+          if (id(schedule_data).size() != 32) return;
+          id(${tuya_id}).set_raw_datapoint_value(70, id(schedule_data));
+          ESP_LOGD("tuya", "Schedule has been sent to Tuya MCU");
+
+  - id: schedule_get
+    parameters:
+      data: std::vector<uint8_t>
+    then:
+      - lambda: |-
+          if (data.size() != 32) return;
+          id(schedule_data) = data;
+          id(schedule_bus)->trigger("update");
+          ESP_LOGD("tuya", "Schedule has been received from Tuya MCU");

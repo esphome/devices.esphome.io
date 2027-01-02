@@ -1,0 +1,18 @@
+esphome:
+  name: my-thermostat
+  friendly_name: my-thermostat
+
+packages:
+  thermo: github://esphome/devices.esphome.io/src/docs/devices/E51.716/e51-716.yaml@main
+
+ota:
+  - platform: esphome
+
+api:
+
+wifi:
+  ap:
+
+button:
+  - platform: restart
+    name: "Wifi Module Restart"
