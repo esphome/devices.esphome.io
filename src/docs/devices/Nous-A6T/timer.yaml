@@ -1,0 +1,54 @@
+# Optional: standalone on/off timer running on the plug itself (works without Home Assistant).
+# On/off times are adjustable from HA or the web UI and survive power loss.
+# The relay only switches when the schedule state changes, so manual switching is kept until the next edge.
+globals:
+  - id: schedule_last
+    type: bool
+    initial_value: "false"
+  - id: schedule_init
+    type: bool
+    initial_value: "false"
+
+datetime:
+  - platform: template
+    id: on_time
+    type: time
+    name: "Schedule on"
+    optimistic: true
+    restore_value: true
+    initial_value: "18:00:00"
+  - platform: template
+    id: off_time
+    type: time
+    name: "Schedule off"
+    optimistic: true
+    restore_value: true
+    initial_value: "23:00:00"
+
+switch:
+  - platform: template
+    id: schedule_enabled
+    name: "Schedule enabled"
+    icon: mdi:timer-outline
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - lambda: id(schedule_init) = false;
+
+interval:
+  - interval: 10s
+    then:
+      - lambda: |-
+          if (!id(schedule_enabled).state) return;
+          auto now = id(sntp_time).now();
+          if (!now.is_valid()) return;
+          int n = now.hour * 60 + now.minute;
+          int a = id(on_time).hour * 60 + id(on_time).minute;
+          int b = id(off_time).hour * 60 + id(off_time).minute;
+          if (a == b) return;
+          bool want = (a < b) ? (n >= a && n < b) : (n >= a || n < b);  // window may span midnight
+          if (!id(schedule_init) || want != id(schedule_last)) {
+            id(schedule_init) = true;
+            id(schedule_last) = want;
+            if (want) id(relay).turn_on(); else id(relay).turn_off();
+          }
