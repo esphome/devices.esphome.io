@@ -1,0 +1,71 @@
+# Streams the GNSS NMEA sentences over BLE (Nordic UART Service), for use away from USB.
+# Logs the fix, pressure and battery every 5 s. The LED flashes every 3 s: once with a fix, twice without,
+# green with a good battery and red with a low one, then blue while BLE is connected.
+esphome:
+  includes:
+    - <zephyr/bluetooth/conn.h>
+
+ble_nus:
+  id: nmea_ble
+  type: uart
+  tx_buffer_size: 2048
+
+uart:
+  # Copies each received NMEA sentence to BLE
+  debug:
+    direction: RX
+    dummy_receiver: false
+    after:
+      delimiter: "\n"
+    sequence:
+      - lambda: id(nmea_ble).write_array(bytes.data(), bytes.size());
+
+globals:
+  - id: last_fix_ms
+    type: uint32_t
+    initial_value: "0"
+
+gps:
+  update_interval: 5s
+  latitude:
+    on_value:
+      - lambda: if (!std::isnan(x)) id(last_fix_ms) = millis();
+  hdop:
+    id: gnss_hdop
+    name: HDOP
+
+interval:
+  - interval: 5s
+    then:
+      - lambda: |-
+          auto t = id(gnss_time).utcnow();
+          ESP_LOGI("gnss", "%s sats %.0f hdop %.1f lat %.6f lon %.6f alt %.1f m | %.0f Pa %.1f C | bat %.2f V",
+                   t.is_valid() ? t.strftime("%H:%M:%S").c_str() : "--:--:--", id(gnss_satellites).state,
+                   id(gnss_hdop).state, id(gnss_latitude).state, id(gnss_longitude).state,
+                   id(gnss_altitude).state, id(barometer_pressure).state, id(barometer_temperature).state,
+                   id(battery_voltage).state);
+  # Drives the LED outputs directly, so the status_led light is left off
+  - interval: 100ms
+    then:
+      - lambda: |-
+          static uint8_t tick = 0;
+          static bool fix = false, low = false, ble = false;
+          if (tick == 0) {
+            fix = id(last_fix_ms) != 0 && millis() - id(last_fix_ms) < 7000;
+            low = !(id(battery_voltage).state >= 3.6f);
+            int count = 0;
+            bt_conn_foreach(
+                BT_CONN_TYPE_LE,
+                [](bt_conn *conn, void *data) {
+                  bt_conn_info info;
+                  if (bt_conn_get_info(conn, &info) == 0 && info.state == BT_CONN_STATE_CONNECTED)
+                    ++*static_cast<int *>(data);
+                },
+                &count);
+            ble = count != 0;
+          }
+          const bool flash = tick == 0 || (!fix && tick == 3);
+          id(led_red_output).set_level(flash && low ? 1.0f : 0.0f);
+          id(led_green_output).set_level(flash && !low ? 1.0f : 0.0f);
+          id(led_blue_output).set_level(ble && tick == 8 ? 1.0f : 0.0f);
+          tick = (tick + 1) % 30;

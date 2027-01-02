@@ -1,0 +1,210 @@
+esphome:
+  name: meshtracker-x1
+  friendly_name: MeshTracker X1
+
+# The application starts at 0x27000, after SoftDevice S140 v7
+nrf52:
+  board: adafruit_itsybitsy_nrf52840
+  bootloader: adafruit_nrf52_sd140_v7
+  dfu: true
+
+# Components still in open pull requests. This config needs ESPHome 2027.1 or the dev version.
+external_components:
+  - source: github://pr#24062
+    components: [lr2021]
+  - source: github://pr#24078
+    components: [drv2605]
+
+logger:
+  hardware_uart: USB_CDC
+
+# Powers the sensors, the buzzer and the I2C pull-ups; it is switched on before the I2C bus is set up
+power_supply:
+  - id: sensor_power
+    pin: P1.07
+    enable_on_boot: true
+
+switch:
+  - platform: gpio
+    id: gnss_power
+    name: GNSS power
+    pin: P1.11
+    restore_mode: ALWAYS_ON
+    internal: true
+  # Backup power for the GNSS clock
+  - platform: gpio
+    id: gnss_rtc_power
+    name: GNSS RTC power
+    pin: P1.13
+    restore_mode: ALWAYS_ON
+    internal: true
+  # High keeps the GNSS awake
+  - platform: gpio
+    id: gnss_sleep
+    name: GNSS awake
+    pin: P0.30
+    restore_mode: ALWAYS_ON
+    internal: true
+  # Active high
+  - platform: gpio
+    id: gnss_reset
+    name: GNSS reset
+    pin: P0.08
+    restore_mode: ALWAYS_OFF
+    internal: true
+  # Connects the battery divider to the ADC
+  - platform: gpio
+    id: battery_adc_enable
+    name: Battery ADC enable
+    pin: P1.06
+    restore_mode: ALWAYS_ON
+    internal: true
+
+binary_sensor:
+  # Active high, with a pull-down
+  - platform: gpio
+    id: user_button
+    name: Button
+    pin:
+      number: P0.06
+      mode:
+        input: true
+        pulldown: true
+    filters:
+      - delayed_on_off: 20ms
+  - platform: gpio
+    id: external_power
+    name: External power
+    pin: P0.05
+  - platform: gpio
+    id: charging
+    name: Charging
+    pin:
+      number: P1.03
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+  - platform: gpio
+    id: charged
+    name: Charged
+    pin:
+      number: P1.04
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+
+i2c:
+  id: sensor_i2c
+  sda: P1.15
+  scl: P1.14
+
+spi:
+  - id: radio_spi
+    interface: hardware
+    clk_pin: P0.11
+    mosi_pin: P1.09
+    miso_pin: P1.08
+
+uart:
+  id: gnss_uart
+  rx_pin: P0.14
+  tx_pin: P0.13
+  baud_rate: 115200
+  rx_buffer_size: 1024
+
+sensor:
+  - platform: adc
+    id: battery_voltage
+    name: Battery voltage
+    pin: P0.02
+    update_interval: 30s
+    accuracy_decimals: 2
+    filters:
+      - multiply: 2.0
+  - platform: spa06_i2c
+    id: barometer
+    address: 0x77
+    update_interval: 60s
+    temperature:
+      id: barometer_temperature
+      name: Temperature
+    pressure:
+      id: barometer_pressure
+      name: Pressure
+
+gps:
+  id: gnss
+  uart_id: gnss_uart
+  update_interval: 60s
+  latitude:
+    id: gnss_latitude
+    name: Latitude
+  longitude:
+    id: gnss_longitude
+    name: Longitude
+  altitude:
+    id: gnss_altitude
+    name: Altitude
+  satellites:
+    id: gnss_satellites
+    name: Satellites
+
+time:
+  - platform: gps
+    id: gnss_time
+
+# Set the frequency and modulation for your region and use
+lr2021:
+  id: radio
+  spi_id: radio_spi
+  cs_pin: P0.12
+  rst_pin: P1.10
+  busy_pin: P0.07
+  irq_pin: P1.01
+  irq_dio: 8
+  tcxo_voltage: 1_6V
+  tcxo_delay: 5ms
+  regulator: LDO
+  frequency: 869.525MHz
+  modulation: LORA
+  spreading_factor: 11
+  bandwidth: 250_0kHz
+  preamble_size: 16
+  crc_enable: true
+  pa_power: 14
+
+drv2605:
+  id: haptic
+  enable_pin: P1.05
+  actuator: LRA
+
+output:
+  - platform: zephyr_pwm
+    id: led_red_output
+    pin: P0.03
+  - platform: zephyr_pwm
+    id: led_green_output
+    pin: P0.24
+  - platform: zephyr_pwm
+    id: led_blue_output
+    pin: P0.28
+  # Passive buzzer
+  - platform: zephyr_pwm
+    id: buzzer_output
+    pin: P0.25
+    frequency: 2kHz
+
+light:
+  - platform: rgb
+    id: status_led
+    name: Status LED
+    red: led_red_output
+    green: led_green_output
+    blue: led_blue_output
+
+rtttl:
+  id: buzzer
+  output: buzzer_output
+  gain: 50%
