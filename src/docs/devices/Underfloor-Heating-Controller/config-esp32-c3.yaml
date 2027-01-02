@@ -1,0 +1,213 @@
+esphome:
+  name: underfloor-heating-controller
+  friendly_name: Underfloor Heating Controller
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+wifi:
+  ap:
+
+# Two daisy-chained 74HC595 shift registers drive the eight H-bridges
+sn74hc595:
+  - id: shift_register
+    data_pin: GPIO21
+    clock_pin: GPIO10
+    latch_pin: GPIO20
+    sr_count: 2
+
+one_wire:
+  - platform: gpio
+    pin: GPIO6
+
+light:
+  - platform: status_led
+    name: Status LED
+    pin:
+      number: GPIO8
+      inverted: true
+    restore_mode: ALWAYS_OFF
+
+# Motor driver inputs. A switch drives its motor until it is turned off again.
+switch:
+  - platform: gpio
+    id: ch1_ia
+    name: CH1 IA
+    pin:
+      sn74hc595: shift_register
+      number: 0
+    interlock: [ch1_ib]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch1_ib
+    name: CH1 IB
+    pin:
+      sn74hc595: shift_register
+      number: 1
+    interlock: [ch1_ia]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch2_ia
+    name: CH2 IA
+    pin:
+      sn74hc595: shift_register
+      number: 2
+    interlock: [ch2_ib]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch2_ib
+    name: CH2 IB
+    pin:
+      sn74hc595: shift_register
+      number: 3
+    interlock: [ch2_ia]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch3_ia
+    name: CH3 IA
+    pin:
+      sn74hc595: shift_register
+      number: 4
+    interlock: [ch3_ib]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch3_ib
+    name: CH3 IB
+    pin:
+      sn74hc595: shift_register
+      number: 5
+    interlock: [ch3_ia]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch4_ia
+    name: CH4 IA
+    pin:
+      sn74hc595: shift_register
+      number: 6
+    interlock: [ch4_ib]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch4_ib
+    name: CH4 IB
+    pin:
+      sn74hc595: shift_register
+      number: 7
+    interlock: [ch4_ia]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch5_ia
+    name: CH5 IA
+    pin:
+      sn74hc595: shift_register
+      number: 8
+    interlock: [ch5_ib]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch5_ib
+    name: CH5 IB
+    pin:
+      sn74hc595: shift_register
+      number: 9
+    interlock: [ch5_ia]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch6_ia
+    name: CH6 IA
+    pin:
+      sn74hc595: shift_register
+      number: 10
+    interlock: [ch6_ib]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch6_ib
+    name: CH6 IB
+    pin:
+      sn74hc595: shift_register
+      number: 11
+    interlock: [ch6_ia]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch7_ia
+    name: CH7 IA
+    pin:
+      sn74hc595: shift_register
+      number: 12
+    interlock: [ch7_ib]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch7_ib
+    name: CH7 IB
+    pin:
+      sn74hc595: shift_register
+      number: 13
+    interlock: [ch7_ia]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch8_ia
+    name: CH8 IA
+    pin:
+      sn74hc595: shift_register
+      number: 14
+    interlock: [ch8_ib]
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: ch8_ib
+    name: CH8 IB
+    pin:
+      sn74hc595: shift_register
+      number: 15
+    interlock: [ch8_ia]
+    restore_mode: ALWAYS_OFF
+
+# Back-EMF sense inputs, one per pair of channels
+sensor:
+  - platform: adc
+    id: bemf_1_2
+    name: BEMF CH1-2
+    pin: GPIO0
+    attenuation: 0db
+    accuracy_decimals: 3
+    update_interval: 50ms
+    filters:
+      - offset: 0.005
+      - sliding_window_moving_average:
+          window_size: 5
+          send_every: 5
+  - platform: adc
+    id: bemf_3_4
+    name: BEMF CH3-4
+    pin: GPIO1
+    attenuation: 0db
+    accuracy_decimals: 3
+    update_interval: 50ms
+    filters:
+      - offset: 0.005
+      - sliding_window_moving_average:
+          window_size: 5
+          send_every: 5
+  - platform: adc
+    id: bemf_5_6
+    name: BEMF CH5-6
+    pin: GPIO3
+    attenuation: 0db
+    accuracy_decimals: 3
+    update_interval: 50ms
+    filters:
+      - offset: 0.005
+      - sliding_window_moving_average:
+          window_size: 5
+          send_every: 5
+  - platform: adc
+    id: bemf_7_8
+    name: BEMF CH7-8
+    pin: GPIO4
+    attenuation: 0db
+    accuracy_decimals: 3
+    update_interval: 50ms
+    filters:
+      - offset: 0.005
+      - sliding_window_moving_average:
+          window_size: 5
+          send_every: 5
