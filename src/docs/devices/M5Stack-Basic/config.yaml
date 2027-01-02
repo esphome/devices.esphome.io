@@ -1,0 +1,64 @@
+esphome:
+  name: m5stack-basic
+  friendly_name: M5Stack Basic
+
+esp32:
+  board: m5stack-core-esp32
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ap: {}
+
+spi:
+  clk_pin: GPIO18
+  mosi_pin: GPIO23
+  miso_pin: GPIO19
+
+# Internal bus: IP5306 power chip (0x75), M-Bus and the Grove A port
+i2c:
+  id: i2c_bus
+  sda: GPIO21
+  scl: GPIO22
+
+display:
+  - platform: mipi_spi
+    id: lcd
+    model: M5CORE  # ILI9342C, CS GPIO14, DC GPIO27, RST GPIO33
+    invert_colors: true
+    show_test_card: true
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO32
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Backlight
+    output: backlight_pwm
+    restore_mode: ALWAYS_ON
+
+binary_sensor:
+  - platform: gpio
+    id: button_a
+    name: Button A
+    pin:
+      number: GPIO39
+      inverted: true
+  - platform: gpio
+    id: button_b
+    name: Button B
+    pin:
+      number: GPIO38
+      inverted: true
+  - platform: gpio
+    id: button_c
+    name: Button C
+    pin:
+      number: GPIO37
+      inverted: true
