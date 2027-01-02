@@ -1,0 +1,228 @@
+substitutions:
+  device_name: shelly-plug-s-gen3
+  friendly_name: Shelly Plug S Gen3
+  update_bl0942: 5s
+  max_power: "1500"
+  max_temp: "60.0"
+  channel_1: Relay
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  on_boot:
+    - delay: 10s
+    - lambda: |-
+        id(rgb_ready) = true;
+    - script.execute: set_rgb
+
+esp32:
+  variant: ESP32C3
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ap:
+
+globals:
+  - id: rgb_ready
+    type: bool
+    restore_value: false
+    initial_value: "false"
+
+script:
+  - id: set_rgb
+    mode: queued
+    then:
+      - if:
+          condition:
+            lambda: "return id(rgb_ready);"
+          then:
+            - if:
+                condition:
+                  lambda: "return id(relay).state;"
+                then:
+                  - if:
+                      condition:
+                        lambda: "return id(ring_on).remote_values.is_on();"
+                      then:
+                        - light.turn_on:
+                            id: rgb_light1
+                            brightness: !lambda |-
+                              return id(ring_on).remote_values.get_brightness();
+                            red: !lambda |-
+                              return id(ring_on).remote_values.get_red();
+                            green: !lambda |-
+                              return id(ring_on).remote_values.get_green();
+                            blue: !lambda |-
+                              return id(ring_on).remote_values.get_blue();
+                      else:
+                        - light.turn_off: rgb_light1
+                else:
+                  - if:
+                      condition:
+                        lambda: "return id(ring_off).remote_values.is_on();"
+                      then:
+                        - light.turn_on:
+                            id: rgb_light1
+                            brightness: !lambda |-
+                              return id(ring_off).remote_values.get_brightness();
+                            red: !lambda |-
+                              return id(ring_off).remote_values.get_red();
+                            green: !lambda |-
+                              return id(ring_off).remote_values.get_green();
+                            blue: !lambda |-
+                              return id(ring_off).remote_values.get_blue();
+                      else:
+                        - light.turn_off: rgb_light1
+
+output:
+  - platform: template
+    id: r_out_on
+    type: float
+    write_action:
+      - lambda: |-
+  - platform: template
+    id: g_out_on
+    type: float
+    write_action:
+      - lambda: |-
+  - platform: template
+    id: b_out_on
+    type: float
+    write_action:
+      - lambda: |-
+  - platform: template
+    id: r_out_off
+    type: float
+    write_action:
+      - lambda: |-
+  - platform: template
+    id: g_out_off
+    type: float
+    write_action:
+      - lambda: |-
+  - platform: template
+    id: b_out_off
+    type: float
+    write_action:
+      - lambda: |-
+
+binary_sensor:
+  - platform: gpio
+    id: push_button
+    name: Button
+    internal: true
+    pin:
+      number: GPIO18
+      inverted: true
+      mode: INPUT_PULLUP
+    filters:
+      - delayed_on_off: 5ms
+    on_click:
+      then:
+        - if:
+            condition:
+              switch.is_off: button_lock
+            then:
+              - switch.toggle: relay
+
+switch:
+  - platform: gpio
+    id: relay
+    pin: GPIO4
+    name: Relay
+    restore_mode: RESTORE_DEFAULT_OFF
+  - platform: template
+    id: button_lock
+    name: Button Lock
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+
+light:
+  - platform: rgb
+    id: ring_on
+    name: "${channel_1} Ring when On"
+    icon: "mdi:circle-outline"
+    default_transition_length: 0s
+    red: r_out_on
+    green: g_out_on
+    blue: b_out_on
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+    on_state:
+      - delay: 50ms
+      - script.execute: set_rgb
+  - platform: rgb
+    id: ring_off
+    name: "${channel_1} Ring when Off"
+    icon: "mdi:circle-outline"
+    default_transition_length: 0s
+    red: r_out_off
+    green: g_out_off
+    blue: b_out_off
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+    on_state:
+      - delay: 50ms
+      - script.execute: set_rgb
+  - platform: esp32_rmt_led_strip
+    channel_colors: GRB
+    chipset: WS2812
+    pin: GPIO5
+    num_leds: 4
+    id: rgb_light1
+    default_transition_length: 700ms
+    restore_mode: ALWAYS_OFF
+
+uart:
+  id: uart_0
+  tx_pin: GPIO7
+  rx_pin: GPIO6
+  baud_rate: 9600
+
+sensor:
+  - platform: ntc
+    sensor: temp_resistance_reading
+    name: Temperature
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    icon: "mdi:thermometer"
+    calibration:
+      b_constant: 3350
+      reference_resistance: 10kOhm
+      reference_temperature: 298.15K
+    on_value_range:
+      - above: ${max_temp}
+        then:
+          - switch.turn_off: relay
+  - platform: resistance
+    id: temp_resistance_reading
+    sensor: temp_analog_reading
+    configuration: DOWNSTREAM
+    resistor: 10kOhm
+  - platform: adc
+    id: temp_analog_reading
+    pin: GPIO3
+    attenuation: 12db
+  - platform: bl0942
+    uart_id: uart_0
+    id: meter
+    voltage:
+      name: Voltage
+    current:
+      name: Current
+    power:
+      name: Power
+      on_value_range:
+        - above: ${max_power}
+          then:
+            - switch.turn_off: relay
+    energy:
+      name: Energy
+    frequency:
+      name: Frequency
+      accuracy_decimals: 2
+    update_interval: ${update_bl0942}

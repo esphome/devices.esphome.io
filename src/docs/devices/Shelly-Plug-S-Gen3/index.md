@@ -4,17 +4,84 @@ date-published: 2024-12-05
 type: plug
 standard: eu
 board: esp32
-difficulty: 4
+difficulty: 2
 ---
 
-Generation 3 of Shelly Plug-S
+A switching plug (model S3PL-00112EU) with an ESP32-C3, 8 MB of flash and a BL0942 power meter. The case is glued,
+but the plug can be converted to ESPHome over Wi-Fi without opening it; see [Flashing](#flashing).
 
-At this moment there is NO way to Flash it OTA. You need to open the Plug and use UART!
+![Shelly Plug S Gen3 pinout](pinout_small.png "Shelly Plug S Gen3 pinout")
 
-As always, first take a dump!
+## GPIO Pinout
+
+| Pin    | Function             |
+| ------ | -------------------- |
+| GPIO3  | Internal temperature |
+| GPIO4  | Relay                |
+| GPIO5  | LED, 4 WS2812 pixels |
+| GPIO6  | BL0942 TX (ESP RX)   |
+| GPIO7  | BL0942 RX (ESP TX)   |
+| GPIO18 | Button, inverted     |
+
+## Flashing
+
+Plugs that shipped with Shelly firmware 1.x can be converted over Wi-Fi with
+[free-shelly-ota](https://github.com/oxynatOr/free-shelly-ota/blob/main/docs/devices/PlugSG3.md) (profile `PlugSG3`).
+This was done from Shelly 1.7.3 and, with the 2.2.0 flash layout, on two plugs updated to 2.2.0, which then took
+several ordinary ESPHome OTA updates.
+
+1. Check `enhanced_security` in `http://<device IP>/rpc/Sys.GetConfig`. Plugs that shipped with firmware 2.0.0 or
+   later redirect HTTP to HTTPS by default, which the tool does not support; if it is `true`, this method won't work.
+2. Update to Shelly 2.2.x first, in the plug's web interface. The partition table below belongs to that version;
+   older firmware uses a different layout, so do not mix the two.
+3. Build a package from your ESPHome configuration and send it with the tool. Your configuration needs
+   `factory-calibration.yaml` from this page, plus `allow_partition_access: true` under `ota:`.
+
+Use a current ESPHome to compile: older PlatformIO-based builds could produce a bootloader whose minimum chip
+revision did not match Shelly's, and the tool then refuses the package.
+
+The conversion wipes Shelly's settings, and there is no dependable way back to Shelly's firmware over Wi-Fi once
+ESPHome's bootloader is on the plug: going back needs a serial adapter inside the case (see
+[Opening the device](#opening-the-device)). You also cannot take a flash dump first without opening the plug. Never
+connect a serial adapter while the plug is on mains. After the first flash the relay may only switch after a power
+cycle.
+
+## Basic Configuration
+
+```yaml file=config.yaml
+```
+
+This uses ESPHome's default references, so expect the readings to be off: on this plug the voltage reads about 11%
+low. It also uses ESPHome's default partition table, which does not keep Shelly's factory calibration. Use the
+configuration below from the first flash if you want to keep it.
+
+## Factory calibration
+
+Shelly stores each plug's calibration as JSON in the `shelly` partition. This configuration keeps Shelly's partition
+table and reads the calibration at every boot, so the same YAML works for every plug. Add it to the basic
+configuration, and save
+[Shelly's partition table](https://github.com/oxynatOr/free-shelly-ota/blob/main/partitions/PlugSG3-stock-2.2.0.csv)
+as `partitions.csv` next to it.
+
+```yaml file=factory-calibration.yaml
+```
+
+The conversion from Shelly's scales to ESPHome's references was found by
+[pdvalck](https://github.com/oxynatOr/free-shelly-ota/issues/197).
+
+## Advanced Configuration
+
+A fuller configuration with the internal temperature sensor, LED ring colours for the relay state, a button lock,
+and switch-off on overpower or overtemperature. It is a standalone alternative to the basic configuration; add
+`factory-calibration.yaml` to it as well when flashing over the air.
+
+```yaml file=advanced.yaml
+```
+
+## Opening the device
+
+Opening is only needed for UART recovery. First take a flash dump over UART:
 `esptool -b 115200 --port COM11 read_flash 0x00000 0x800000 shelly_plug_s_gen3.bin`
-
-## UART Pinout
 
 | Pin     | Colour |
 | ------- | ------ |
@@ -25,314 +92,21 @@ As always, first take a dump!
 | BootSEL | Purple |
 | GND     | Black  |
 
-![Shelly Plug S Gen3](../Shelly-Plug-S-Gen3/pinout_small.png "Shelly Plug S Gen3")
+![Seal](<seal(plombe).jpeg> "Seal")
+This little seal needs to be drilled open; best use a prick punch with an M3.5-M4 drill.
+![Drill](drill_1.png "Drill M3.5 or M4")
 
-## GPIO Pinout
-
-| Pin    | Function             |
-| ------ | -------------------- |
-| GPIO3  | Internal Temperature |
-| GPIO4  | Relay                |
-| GPIO5  | LED WS2812           |
-| GPIO6  | BL0942 TX            |
-| GPIO7  | BL0942 RX            |
-| GPIO18 | Button               |
-
-```yaml
-substitutions:
-  device_name: shelly-plug-s-gen3
-  friendly_name: "Shelly Plug S Gen3"
-  update_bl0942: 5s
-  max_power: "1500"
-  max_temp: "60.0"
-  channel_1: Relay
-
-esphome:
-  name: ${device_name}
-  friendly_name: ${friendly_name}
-  comment: "Free Shelly!"
-  on_boot:
-    - delay: 10s
-    - lambda: !lambda |-
-        id(rgb_ready) = true;
-    - script.execute: set_rgb
-
-esp32:
-  variant: esp32c3
-  framework:
-    type: esp-idf
-
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-  ap:
-    ssid: "FreeShelly Hotspot"
-    password: !secret wifi_password
-
-logger:
-
-api:
-
-ota:
-
-time:
-  - platform: homeassistant
-    id: my_time
-
-globals:
-  - id: rgb_ready
-    type: bool
-    restore_value: false
-    initial_value: "false"
-
-script:
-  - id: set_rgb
-    mode: queued
-    then:
-      - if:
-          condition:
-            lambda: "return id(rgb_ready);"
-          then:
-            - if:
-                condition:
-                  lambda: "return id(relay).state;"
-                then:
-                  - if:
-                      condition:
-                        lambda: "return id(ring_on).remote_values.is_on();"
-                      then:
-                        - light.turn_on:
-                            id: rgb_light1
-                            brightness: !lambda |-
-                              return id(ring_on).remote_values.get_brightness();
-                            red: !lambda |-
-                              return id(ring_on).remote_values.get_red();
-                            green: !lambda |-
-                              return id(ring_on).remote_values.get_green();
-                            blue: !lambda |-
-                              return id(ring_on).remote_values.get_blue();
-                      else:
-                        - light.turn_off: rgb_light1
-                else:
-                  - if:
-                      condition:
-                        lambda: "return id(ring_off).remote_values.is_on();"
-                      then:
-                        - light.turn_on:
-                            id: rgb_light1
-                            brightness: !lambda |-
-                              return id(ring_off).remote_values.get_brightness();
-                            red: !lambda |-
-                              return id(ring_off).remote_values.get_red();
-                            green: !lambda |-
-                              return id(ring_off).remote_values.get_green();
-                            blue: !lambda |-
-                              return id(ring_off).remote_values.get_blue();
-                      else:
-                        - light.turn_off: rgb_light1
-
-output:
-  - platform: template
-    id: r_out_on
-    type: float
-    write_action:
-      - lambda: |-
-  - platform: template
-    id: g_out_on
-    type: float
-    write_action:
-      - lambda: |-
-  - platform: template
-    id: b_out_on
-    type: float
-    write_action:
-      - lambda: |-
-  - platform: template
-    id: r_out_off
-    type: float
-    write_action:
-      - lambda: |-
-  - platform: template
-    id: g_out_off
-    type: float
-    write_action:
-      - lambda: |-
-  - platform: template
-    id: b_out_off
-    type: float
-    write_action:
-      - lambda: |-
-
-binary_sensor:
-  - platform: gpio
-    id: "push_button"
-    name: "Button"
-    internal: true
-    pin:
-      number: GPIO18
-      inverted: true
-      mode:
-        input: true
-        pullup: true
-    filters:
-      - delayed_on_off: 5ms
-    on_click:
-      then:
-        - if:
-            condition:
-              switch.is_off: button_lock
-            then:
-              - switch.toggle: relay
-
-switch:
-  - platform: gpio
-    id: relay
-    pin: GPIO4
-    name: "Relay"
-    restore_mode: ALWAYS_ON
-  - platform: template
-    id: button_lock
-    name: "Button Lock"
-    optimistic: true
-    restore_mode: ALWAYS_OFF
-
-light:
-  - platform: rgb
-    id: ring_on
-    name: "${channel_1} Ring when On"
-    icon: "mdi:circle-outline"
-    default_transition_length: 0s
-    red: r_out_on
-    green: g_out_on
-    blue: b_out_on
-    restore_mode: RESTORE_DEFAULT_OFF
-    entity_category: config
-    on_state:
-      - delay: 50ms
-      - script.execute: set_rgb
-
-  - platform: rgb
-    id: ring_off
-    name: "${channel_1} Ring when Off"
-    icon: "mdi:circle-outline"
-    default_transition_length: 0s
-    red: r_out_off
-    green: g_out_off
-    blue: b_out_off
-    restore_mode: RESTORE_DEFAULT_OFF
-    entity_category: config
-    on_state:
-      - delay: 50ms
-      - script.execute: set_rgb
-
-  - platform: esp32_rmt_led_strip
-    rgb_order: GRB
-    chipset: ws2812
-    pin: GPIO5
-    num_leds: 4
-    id: rgb_light1
-    internal: false
-    default_transition_length: 700ms
-    restore_mode: ALWAYS_OFF
-
-uart:
-  id: uart_0
-  tx_pin: GPIO7
-  rx_pin: GPIO6
-  baud_rate: 9600
-  stop_bits: 1
-  data_bits: 8
-  parity: NONE
-
-sensor:
-  - platform: ntc
-    sensor: temp_resistance_reading
-    name: "Temperature"
-    unit_of_measurement: "°C"
-    accuracy_decimals: 1
-    icon: "mdi:thermometer"
-    calibration:
-      b_constant: 3350
-      reference_resistance: 10kOhm
-      reference_temperature: 298.15K
-    on_value_range:
-      - above: ${max_temp}
-        then:
-          - switch.turn_off: "relay"
-          - homeassistant.service:
-              service: persistent_notification.create
-              data:
-                title: Message from ${device_name}
-              data_template:
-                message: Switch turned off because temperature exceeded ${max_temp} °C
-  - platform: resistance
-    id: temp_resistance_reading
-    sensor: temp_analog_reading
-    configuration: DOWNSTREAM
-    resistor: 10kOhm
-  - platform: adc
-    id: temp_analog_reading
-    pin: GPIO3
-    attenuation: 12db
-
-  - platform: bl0942
-    uart_id: uart_0
-    address: 0
-    voltage:
-      name: "Voltage"
-      id: bvoltage
-      icon: mdi:alpha-v-circle-outline
-      device_class: voltage
-    current:
-      name: "Current"
-      id: bcurrent
-      icon: mdi:alpha-a-circle-outline
-      device_class: current
-    power:
-      name: "Power"
-      id: bpower
-      icon: mdi:transmission-tower
-      device_class: power
-      on_value_range:
-        - above: ${max_power}
-          then:
-            - switch.turn_off: relay
-            - homeassistant.service:
-                service: persistent_notification.create
-                data:
-                  title: Message from ${device_name}
-                data_template:
-                  message: Switch turned off because power exceeded ${max_power}W
-    energy:
-      name: "Energy"
-      id: benergy
-      icon: mdi:lightning-bolt
-      device_class: energy
-    frequency:
-      name: "Frequency"
-      id: bfreq
-      accuracy_decimals: 2
-      icon: mdi:cosine-wave
-      device_class: frequency
-    update_interval: ${update_bl0942}
-```
-
-## Open the device
-
-![Seal](<../Shelly-Plug-S-Gen3/seal(plombe).jpeg> "Seal [thx to bkbartk]")
-This little seal need to drill open, best you use a prick punch with an M3.5-M4 Drill.
-![Drill](../Shelly-Plug-S-Gen3/drill_1.png "Drill M3.5 or M4")
-
-When the seal is cracked open, you need a M2 drill, and drill in center, just a little.
-![Drill](../Shelly-Plug-S-Gen3/drill_2.png "Drill M2")
+When the seal is cracked open, use an M2 drill and drill in the centre, just a little.
+![Drill](drill_2.png "Drill M2")
 
 Now take a tapered punch and press the seal out. The whole grounding receptacle will come out.
 
-We need some hot-air (~300°C) and 5 of the iFixit triangle-plastic, there are 3 spots with glue.
-Heat them up, and try placeing the plastic around.
-![Open it up](../Shelly-Plug-S-Gen3/open_1.png "create a gap")
+Use hot air (~300°C) and five iFixit triangle picks; there are three spots with glue. Heat them up and place the
+plastic picks around the case.
+![Open it up](open_1.png "Create a gap")
 
-You will get a little gap, take anohter plastic and get betweet the white and transparent plastic, and make a circle.
-![Open it up](../Shelly-Plug-S-Gen3/open_2.png "open it up")
+You will get a little gap; take another pick, get between the white and transparent plastic, and go around in a
+circle.
+![Open it up](open_2.png "Open it up")
 
-After 2 rounds you can easly take it out.
+After two rounds you can easily take it out.

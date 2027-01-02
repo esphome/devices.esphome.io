@@ -1,0 +1,61 @@
+esphome:
+  name: shelly-plug-s-gen3
+  friendly_name: Shelly Plug S Gen3
+
+esp32:
+  variant: ESP32C3
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ap:
+
+uart:
+  rx_pin: GPIO6
+  tx_pin: GPIO7
+  baud_rate: 9600
+
+switch:
+  - platform: gpio
+    name: Relay
+    id: relay
+    pin: GPIO4
+    restore_mode: RESTORE_DEFAULT_OFF
+
+binary_sensor:
+  - platform: gpio
+    name: Button
+    pin:
+      number: GPIO18
+      inverted: true
+      mode: INPUT_PULLUP
+    on_press:
+      - switch.toggle: relay
+
+light:
+  - platform: esp32_rmt_led_strip
+    name: LED
+    pin: GPIO5
+    num_leds: 4
+    chipset: WS2812
+    channel_colors: GRB
+
+sensor:
+  - platform: bl0942
+    id: meter
+    update_interval: 10s
+    voltage:
+      name: Voltage
+    current:
+      name: Current
+      accuracy_decimals: 3
+    power:
+      name: Power
+    energy:
+      name: Energy
+      accuracy_decimals: 3
+    frequency:
+      name: Frequency
