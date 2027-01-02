@@ -1,0 +1,150 @@
+esphome:
+  name: levoit-classic-300s
+  friendly_name: Levoit Classic 300S
+  name_add_mac_suffix: true
+  min_version: 2026.6.0
+
+esp32:
+  board: seeed_xiao_esp32c3
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/tuct/levoit
+      ref: 1.10.0
+    components: [levoit]
+
+wifi:
+  # Set up a wifi access point using the device name above
+  ap:
+
+uart:
+  id: mcu_uart
+  rx_pin: GPIO5
+  tx_pin: GPIO4
+  baud_rate: 9600
+
+levoit:
+  id: humidifier
+  uart_id: mcu_uart
+  model: CLASSIC300S
+
+# Power, mist level 1-9 (speed) and Manual / Sleep / Auto (preset)
+fan:
+  - platform: levoit
+    levoit: humidifier
+    name: Humidifier
+    restore_mode: NO_RESTORE
+    icon: mdi:air-humidifier
+
+number:
+  # Only in Auto and Sleep: the MCU takes the target with the mode
+  - platform: levoit
+    levoit: humidifier
+    type: humidity_target
+    name: Target Humidity
+    min_value: 30
+    max_value: 80
+    step: 1
+    unit_of_measurement: "%"
+    icon: mdi:water-percent
+  # Runs on the ESP, as on the stock firmware: power off when it ends
+  - platform: levoit
+    levoit: humidifier
+    type: timer
+    name: Timer
+    step: 1
+
+select:
+  - platform: levoit
+    levoit: humidifier
+    type: nightlight
+    name: Night Light
+    icon: mdi:lightbulb-night-outline
+
+switch:
+  - platform: levoit
+    levoit: humidifier
+    type: display
+    name: Display
+  # Only in Auto and Sleep. The MCU never reports it: the switch shows what was
+  # last sent, and turns on when Target Reached does
+  - platform: levoit
+    levoit: humidifier
+    type: auto_off
+    name: Auto Off
+    icon: mdi:timer-off-outline
+    entity_category: config
+
+sensor:
+  - platform: levoit
+    levoit: humidifier
+    type: humidity
+    name: Humidity
+  - platform: levoit
+    levoit: humidifier
+    type: temperature
+    name: Temperature
+    accuracy_decimals: 0
+  - platform: levoit
+    levoit: humidifier
+    type: mist_level
+    name: Mist Level
+    icon: mdi:scent
+
+binary_sensor:
+  - platform: levoit
+    levoit: humidifier
+    type: water_tank_empty
+    name: Water Tank Empty
+    device_class: problem
+    icon: mdi:water-off
+  - platform: levoit
+    levoit: humidifier
+    type: tank_removed
+    name: Tank Removed
+    device_class: problem
+    icon: mdi:air-humidifier-off
+  - platform: levoit
+    levoit: humidifier
+    type: humidifying
+    name: Humidifying
+    icon: mdi:scent
+  - platform: levoit
+    levoit: humidifier
+    type: target_reached
+    name: Target Reached
+    icon: mdi:water-check
+  - platform: levoit
+    levoit: humidifier
+    type: mcu_fault
+    name: Fault
+  - platform: levoit
+    levoit: humidifier
+    type: power_button_held
+    name: Power Button Held
+
+text_sensor:
+  - platform: levoit
+    levoit: humidifier
+    type: mcu_version
+    name: MCU Version
+  - platform: levoit
+    levoit: humidifier
+    type: esp_version
+    name: ESP Version
+  - platform: levoit
+    levoit: humidifier
+    type: model
+    name: Model
+    icon: mdi:air-humidifier
+  - platform: levoit
+    levoit: humidifier
+    type: error_message
+    name: Error
+  - platform: levoit
+    levoit: humidifier
+    type: timer_duration_remaining
+    name: Timer Remaining
