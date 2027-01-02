@@ -1,0 +1,32 @@
+esphome:
+  name: ledvance-e14-tw
+  friendly_name: LEDVANCE E14 TW
+
+bk72xx:
+  board: generic-bk7231t-qfn32-tuya
+
+logger:
+
+wifi:
+  ap:
+
+output:
+  - platform: libretiny_pwm
+    id: pwm_cold
+    pin: P24
+    frequency: 1kHz
+  - platform: libretiny_pwm
+    id: pwm_warm
+    pin: P26
+    frequency: 1kHz
+
+light:
+  - platform: cwww
+    id: lamp
+    name: "Light"
+    cold_white: pwm_cold
+    warm_white: pwm_warm
+    cold_white_color_temperature: 6500 K
+    warm_white_color_temperature: 2700 K
+    constant_brightness: true
+    restore_mode: ALWAYS_ON
