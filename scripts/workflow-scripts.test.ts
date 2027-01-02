@@ -4,7 +4,7 @@
  * ESPHome review workflows:
  *   .github/scripts/mfe-review-feedback.cjs  (supersede-and-repost / dismiss)
  *   .github/scripts/mfe-review-command.cjs   (`@esphome[bot] review` command)
- *   .github/scripts/mfe-intake.cjs           (draft + label a new submission)
+ *   .github/scripts/mfe-intake.cjs           (draft + label a new submission, check/apply)
  *   .github/scripts/mfe-promote.cjs          (ready for review + pending label)
  *
  * They are exercised with a recording GitHub client mock — no network. Run
@@ -526,30 +526,67 @@ type ChangedFile = {
 const page = (flag: string | null) =>
   `---\ntitle: Some Device\n${flag === null ? "" : `made-for-esphome: ${flag}\n`}---\n\n# Some Device\n`;
 
-// Mock for the intake script. `files` seeds paginate(pulls.listFiles) and
-// `pages` maps "<ref>:<path>" to file content for repos.getContent; a path that
-// isn't in `pages` 404s the way GitHub does. `contentError` makes every
-// getContent throw with that status instead.
+type IntakePr = {
+  number: number;
+  state: string;
+  node_id: string;
+  draft: boolean;
+  head: { sha: string };
+  base: { sha: string };
+  labels: { name: string }[];
+};
+
+// A pulls.get object as intake sees it.
+const intakePr = (
+  opts: { labels?: string[]; draft?: boolean; state?: string; sha?: string } = {}
+): IntakePr => ({
+  number: 42,
+  state: opts.state ?? "open",
+  node_id: "PR_node",
+  draft: opts.draft ?? false,
+  head: { sha: opts.sha ?? "head1" },
+  base: { sha: "base1" },
+  labels: (opts.labels ?? []).map((name) => ({ name })),
+});
+
+// Mock for the intake script. `pr` is what pulls.get returns (`prs` seeds
+// successive answers, the last repeating, to model a PR that moves between
+// check and apply). `files` seeds paginate(pulls.listFiles) and `pages` maps
+// "<ref>:<path>" to file content for repos.getContent; a path that isn't in
+// `pages` 404s the way GitHub does. `contentError` makes every getContent
+// throw with that status instead.
 function makeIntakeGithub(
   opts: {
+    pr?: IntakePr;
+    prs?: IntakePr[];
     files?: ChangedFile[];
     pages?: Record<string, string>;
     contentError?: number;
+    comments?: unknown[]; // issue comments for paginate(listComments)
   } = {}
 ) {
   const calls: Call[] = [];
   const listFiles = Object.assign(() => {}, { _kind: "files" });
+  const listComments = Object.assign(() => {}, { _kind: "comments" });
+  let gets = 0;
   const github = {
     paginate: async (fn: { _kind?: string }, args: unknown) => {
       calls.push({ method: `paginate:${fn._kind}`, args });
-      return opts.files ?? [];
+      return fn._kind === "comments" ? opts.comments ?? [] : opts.files ?? [];
     },
     graphql: async (query: string, vars: unknown) => {
       calls.push({ method: "graphql", args: { query, vars } });
       return {};
     },
     rest: {
-      pulls: { listFiles },
+      pulls: {
+        listFiles,
+        get: async (args: unknown) => {
+          calls.push({ method: "pulls.get", args });
+          const seq = opts.prs ?? [opts.pr ?? intakePr()];
+          return { data: seq[Math.min(gets++, seq.length - 1)] };
+        },
+      },
       repos: {
         getContent: async (args: unknown) => {
           calls.push({ method: "getContent", args });
@@ -567,6 +604,7 @@ function makeIntakeGithub(
         },
       },
       issues: {
+        listComments,
         addLabels: async (args: unknown) => {
           calls.push({ method: "addLabels", args });
           return { data: {} };
@@ -587,29 +625,25 @@ const PENDING = "made-for-esphome-pending";
 const PAGE = "src/docs/devices/Some-Device/index.md";
 const ADDS_FLAG = "@@ -1,3 +1,4 @@\n title: Some Device\n+made-for-esphome: true\n";
 
-// The pull_request payload intake sees.
-const intakeContext = (opts: { labels?: string[]; draft?: boolean } = {}) => ({
-  repo: { owner: "esphome", repo: "esphome-devices" },
-  payload: {
-    pull_request: {
-      number: 42,
-      node_id: "PR_node",
-      draft: opts.draft ?? false,
-      head: { sha: "head1" },
-      base: { sha: "base1" },
-      labels: (opts.labels ?? []).map((name) => ({ name })),
-    },
-  },
-});
-
+const WRITES = ["addLabels", "graphql", "createComment"];
+const writeCalls = (calls: Call[]) => calls.filter((c) => WRITES.includes(c.method));
 const getContentCalls = (calls: Call[]) => calls.filter((c) => c.method === "getContent");
+
+// Drives intake the way the workflow does: check() with the read token, then
+// apply() with the head SHA it returned. Returns what check() said.
+async function runIntake(github: unknown): Promise<string> {
+  const base = { github, core: freshCore(), owner: "esphome", repo: "esphome-devices", prNumber: 42 };
+  const headSha: string = await intakeScript.check(base);
+  if (headSha) await intakeScript.apply({ ...base, headSha });
+  return headSha;
+}
 
 test("intake: a new made-for-esphome page is labeled, drafted and explained", async () => {
   const { github, calls } = makeIntakeGithub({
     files: [{ filename: PAGE, status: "added", patch: ADDS_FLAG }],
     pages: { [`head1:${PAGE}`]: page("true") },
   });
-  await intakeScript({ github, context: intakeContext(), core: freshCore() });
+  assert.equal(await runIntake(github), "head1");
   const added = calls.filter((c) => c.method === "addLabels");
   assert.equal(added.length, 1);
   assert.deepEqual((added[0].args as { labels: string[] }).labels, [MFE]);
@@ -623,6 +657,8 @@ test("intake: a new made-for-esphome page is labeled, drafted and explained", as
   assert.ok((comment[0].args as { body: string }).body.includes("<!-- made-for-esphome-intake -->"));
   // An added file needs no base lookup.
   assert.equal(getContentCalls(calls).length, 1);
+  // The PR is read again by apply() before any write.
+  assert.equal(calls.filter((c) => c.method === "pulls.get").length, 2);
 });
 
 test("intake: a page too large for GitHub to return a patch is still detected", async () => {
@@ -632,7 +668,7 @@ test("intake: a page too large for GitHub to return a patch is still detected", 
     files: [{ filename: PAGE, status: "added" }],
     pages: { [`head1:${PAGE}`]: page("true") },
   });
-  await intakeScript({ github, context: intakeContext(), core: freshCore() });
+  await runIntake(github);
   assert.equal(getContentCalls(calls).length, 1);
   assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
 });
@@ -642,7 +678,7 @@ test("intake: a quoted 'true' counts as flagged", async () => {
     files: [{ filename: PAGE, status: "added" }],
     pages: { [`head1:${PAGE}`]: page("'true'") },
   });
-  await intakeScript({ github, context: intakeContext(), core: freshCore() });
+  await runIntake(github);
   assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
 });
 
@@ -659,11 +695,11 @@ test("intake: a patch that never touches the flag is settled without a fetch", a
     ],
     pages: { [`head1:${PAGE}`]: page("true") },
   });
-  await intakeScript({ github, context: intakeContext(), core: freshCore() });
+  assert.equal(await runIntake(github), "");
   assert.equal(getContentCalls(calls).length, 0);
-  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
-  assert.equal(calls.filter((c) => c.method === "graphql").length, 0);
-  assert.equal(calls.filter((c) => c.method === "createComment").length, 0);
+  assert.equal(writeCalls(calls).length, 0);
+  // Not a submission, so apply() never even re-reads the PR.
+  assert.equal(calls.filter((c) => c.method === "pulls.get").length, 1);
 });
 
 test("intake: a page that was already made-for-esphome is not a new submission", async () => {
@@ -671,9 +707,9 @@ test("intake: a page that was already made-for-esphome is not a new submission",
     files: [{ filename: PAGE, status: "modified" }],
     pages: { [`head1:${PAGE}`]: page("true"), [`base1:${PAGE}`]: page("true") },
   });
-  await intakeScript({ github, context: intakeContext(), core: freshCore() });
+  assert.equal(await runIntake(github), "");
   assert.equal(getContentCalls(calls).length, 2);
-  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.equal(writeCalls(calls).length, 0);
 });
 
 test("intake: a renamed page is compared against its old path", async () => {
@@ -682,7 +718,7 @@ test("intake: a renamed page is compared against its old path", async () => {
     files: [{ filename: PAGE, status: "renamed", previous_filename: OLD }],
     pages: { [`head1:${PAGE}`]: page("true"), [`base1:${OLD}`]: page("true") },
   });
-  await intakeScript({ github, context: intakeContext(), core: freshCore() });
+  await runIntake(github);
   const base = getContentCalls(calls)[1].args as { path: string; ref: string };
   assert.equal(base.path, OLD);
   assert.equal(base.ref, "base1");
@@ -694,7 +730,7 @@ test("intake: a page that gains the flag on an existing device is a submission",
     files: [{ filename: PAGE, status: "modified", patch: ADDS_FLAG }],
     pages: { [`head1:${PAGE}`]: page("true"), [`base1:${PAGE}`]: page(null) },
   });
-  await intakeScript({ github, context: intakeContext(), core: freshCore() });
+  await runIntake(github);
   assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
 });
 
@@ -703,8 +739,8 @@ test("intake: a page missing at the head ref is skipped", async () => {
     files: [{ filename: PAGE, status: "modified" }],
     pages: {},
   });
-  await intakeScript({ github, context: intakeContext(), core: freshCore() });
-  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.equal(await runIntake(github), "");
+  assert.equal(writeCalls(calls).length, 0);
 });
 
 test("intake: a page without a truthy flag is skipped", async () => {
@@ -719,33 +755,160 @@ test("intake: a page without a truthy flag is skipped", async () => {
       "head1:src/docs/devices/Two/index.md": "# Two\n\nmade-for-esphome: true\n",
     },
   });
-  await intakeScript({ github, context: intakeContext(), core: freshCore() });
+  assert.equal(await runIntake(github), "");
   assert.equal(getContentCalls(calls).length, 2);
-  assert.equal(calls.filter((c) => c.method === "addLabels").length, 0);
+  assert.equal(writeCalls(calls).length, 0);
 });
 
 test("intake: an already-labeled PR is left alone", async () => {
   const { github, calls } = makeIntakeGithub({
+    pr: intakePr({ labels: [MFE] }),
     files: [{ filename: PAGE, status: "added", patch: ADDS_FLAG }],
+    pages: { [`head1:${PAGE}`]: page("true") },
   });
-  await intakeScript({
-    github,
-    context: intakeContext({ labels: [MFE] }),
-    core: freshCore(),
-  });
-  assert.equal(calls.length, 0);
+  assert.equal(await runIntake(github), "");
+  // Only the PR itself was read: no file list, no pages, no writes.
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ["pulls.get"]
+  );
 });
 
-test("intake: an already-draft PR is labeled and explained but not re-drafted", async () => {
+test("intake: a closed PR is left alone", async () => {
+  const { github, calls } = makeIntakeGithub({
+    pr: intakePr({ state: "closed" }),
+    files: [{ filename: PAGE, status: "added", patch: ADDS_FLAG }],
+    pages: { [`head1:${PAGE}`]: page("true") },
+  });
+  assert.equal(await runIntake(github), "");
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ["pulls.get"]
+  );
+});
+
+test("intake: check returns the head SHA for a submission and nothing for the rest", async () => {
+  const sub = makeIntakeGithub({
+    pr: intakePr({ sha: "abc123" }),
+    files: [{ filename: PAGE, status: "added" }],
+    pages: { [`abc123:${PAGE}`]: page("true") },
+  });
+  const args = { core: freshCore(), owner: "esphome", repo: "esphome-devices", prNumber: 42 };
+  assert.equal(await intakeScript.check({ ...args, github: sub.github }), "abc123");
+  // check() only reads.
+  assert.equal(writeCalls(sub.calls).length, 0);
+  const getArgs = sub.calls[0].args as { owner: string; repo: string; pull_number: number };
+  assert.deepEqual(getArgs, { owner: "esphome", repo: "esphome-devices", pull_number: 42 });
+
+  const none = makeIntakeGithub({ files: [] });
+  assert.equal(await intakeScript.check({ ...args, github: none.github }), "");
+});
+
+test("intake: needsIntake reads only and works from a PR object", async () => {
+  const { github, calls } = makeIntakeGithub({
+    files: [{ filename: PAGE, status: "added" }],
+    pages: { [`head1:${PAGE}`]: page("true") },
+  });
+  const args = { github, core: freshCore(), owner: "esphome", repo: "esphome-devices" };
+  assert.equal(await intakeScript.needsIntake({ ...args, pr: intakePr() }), true);
+  assert.equal(await intakeScript.needsIntake({ ...args, pr: intakePr({ state: "closed" }) }), false);
+  assert.equal(await intakeScript.needsIntake({ ...args, pr: intakePr({ labels: [MFE] }) }), false);
+  assert.equal(writeCalls(calls).length, 0);
+  assert.equal(calls.filter((c) => c.method === "pulls.get").length, 0);
+});
+
+test("intake: apply skips every write when the PR closed, got labeled or moved", async () => {
+  const cases: [string, IntakePr][] = [
+    ["closed", intakePr({ state: "closed" })],
+    ["labeled", intakePr({ labels: [MFE] })],
+    ["head moved", intakePr({ sha: "head2" })],
+  ];
+  for (const [name, pr] of cases) {
+    const { github, calls } = makeIntakeGithub({ pr });
+    const core = freshCore();
+    await intakeScript.apply({
+      github,
+      core,
+      owner: "esphome",
+      repo: "esphome-devices",
+      prNumber: 42,
+      headSha: "head1",
+    });
+    assert.equal(writeCalls(calls).length, 0, name);
+    // Only the fresh pulls.get happened.
+    assert.deepEqual(
+      calls.map((c) => c.method),
+      ["pulls.get"],
+      name
+    );
+  }
+});
+
+test("intake: a PR that moves between check and apply gets no writes", async () => {
+  const { github, calls } = makeIntakeGithub({
+    prs: [intakePr(), intakePr({ sha: "head2" })],
+    files: [{ filename: PAGE, status: "added" }],
+    pages: { [`head1:${PAGE}`]: page("true") },
+  });
+  assert.equal(await runIntake(github), "head1");
+  assert.equal(writeCalls(calls).length, 0);
+});
+
+test("intake: a PR needing nothing produces no writes at all, however often it runs", async () => {
+  const { github, calls } = makeIntakeGithub({
+    files: [{ filename: "README.md", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b\n" }],
+  });
+  for (let i = 0; i < 3; i++) assert.equal(await runIntake(github), "");
+  assert.equal(writeCalls(calls).length, 0);
+});
+
+test("intake: the label is written last, after the draft and the comment", async () => {
   const { github, calls } = makeIntakeGithub({
     files: [{ filename: PAGE, status: "added", patch: ADDS_FLAG }],
     pages: { [`head1:${PAGE}`]: page("true") },
   });
-  await intakeScript({
-    github,
-    context: intakeContext({ draft: true }),
-    core: freshCore(),
+  await runIntake(github);
+  assert.deepEqual(
+    writeCalls(calls).map((c) => c.method),
+    ["graphql", "createComment", "addLabels"]
+  );
+});
+
+test("intake: a retry after a failed label write doesn't comment twice", async () => {
+  const { github, calls } = makeIntakeGithub({
+    pr: intakePr({ draft: true }),
+    files: [{ filename: PAGE, status: "added", patch: ADDS_FLAG }],
+    pages: { [`head1:${PAGE}`]: page("true") },
+    comments: [
+      { user: { type: "User" }, body: "thanks" },
+      { user: { type: "Bot" }, body: "<!-- made-for-esphome-intake -->\nexplained" },
+    ],
   });
+  await runIntake(github);
+  assert.deepEqual(writeCalls(calls).map((c) => c.method), ["addLabels"]);
+});
+
+test("intake: a marker pasted by a person doesn't suppress the explanation", async () => {
+  const { github, calls } = makeIntakeGithub({
+    files: [{ filename: PAGE, status: "added", patch: ADDS_FLAG }],
+    pages: { [`head1:${PAGE}`]: page("true") },
+    comments: [
+      { user: { type: "User" }, body: "<!-- made-for-esphome-intake -->" },
+      { user: null, body: "<!-- made-for-esphome-intake -->" },
+      { user: { type: "Bot" }, body: null },
+    ],
+  });
+  await runIntake(github);
+  assert.equal(calls.filter((c) => c.method === "createComment").length, 1);
+});
+
+test("intake: an already-draft PR is labeled and explained but not re-drafted", async () => {
+  const { github, calls } = makeIntakeGithub({
+    pr: intakePr({ draft: true }),
+    files: [{ filename: PAGE, status: "added", patch: ADDS_FLAG }],
+    pages: { [`head1:${PAGE}`]: page("true") },
+  });
+  await runIntake(github);
   assert.equal(calls.filter((c) => c.method === "addLabels").length, 1);
   assert.equal(calls.filter((c) => c.method === "graphql").length, 0);
   assert.equal(calls.filter((c) => c.method === "createComment").length, 1);
@@ -756,10 +919,7 @@ test("intake: a non-404 error from the contents API propagates", async () => {
     files: [{ filename: PAGE, status: "added" }],
     contentError: 500,
   });
-  await assert.rejects(
-    () => intakeScript({ github, context: intakeContext(), core: freshCore() }),
-    /getContent failed/
-  );
+  await assert.rejects(() => runIntake(github), /getContent failed/);
 });
 
 // --- promote script --------------------------------------------------------
