@@ -1,0 +1,13 @@
+switch:
+  - platform: gpio
+    id: id_relay_1
+    name: Relay 1
+    pin: GPIO40
+  - platform: gpio
+    id: id_relay_2
+    name: Relay 2
+    pin: GPIO2
+  - platform: gpio
+    id: id_relay_3
+    name: Relay 3
+    pin: GPIO1

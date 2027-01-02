@@ -21,10 +21,10 @@ difficulty: 2
 
 ## Product description
 
-Avalible on [AliExpress](https://www.aliexpress.com/item/1005008214679682.html) at various vendors. Can be purchased
+Available on [AliExpress](https://www.aliexpress.com/item/1005008214679682.html) at various vendors. Can be purchased
 with or without the relay module, which does not fit into a standard EU round 60mm box.
 
-[Documentation .zip](http://pan.jczn1688.com/directlink/1/ESP32%20module/4.0inch_ESP32-4848S040.zip)
+[Documentation .zip](https://pan.jczn1688.com/directlink/1/ESP32%20module/4.0inch_ESP32-4848S040.zip)
 (schematics in `5-IO pin distribution`)
 
 ![Connector pinout](./guition-esp32-s3-4848s040-connector.jpg "Connector pinout")
@@ -34,23 +34,20 @@ with or without the relay module, which does not fit into a standard EU round 60
 ```yaml file=config.yaml
 ```
 
-## Disable display backlight during OTA update
+The USB-C socket is connected to UART0 through a CH340C USB to serial converter, so the logger uses `UART0`.
 
-The display flickers during the OTA update. To prevent this, you can turn off the backlight during the OTA update.
+## Relay Module
 
-```yaml inline
-ota:
-  - platform: esphome
-    # ...
-    on_begin:
-      then:
-        - light.turn_off:
-            id: id_display_backlight
-            transition_length: 0s
-        - lambda: id(id_display_backlight).loop();
+The relay module connects to these pins. They are shared with the I2S audio amplifier, so the relays and the amplifier
+cannot be used at the same time.
 
-light:
-  - platform: monochromatic
-    # ...
-    restore_mode: ALWAYS_ON
+| Relay   | Pin    |
+| ------- | ------ |
+| Relay 1 | GPIO40 |
+| Relay 2 | GPIO2  |
+| Relay 3 | GPIO1  |
+
+Add this to the basic config if the relay module is fitted:
+
+```yaml file=relays.yaml
 ```

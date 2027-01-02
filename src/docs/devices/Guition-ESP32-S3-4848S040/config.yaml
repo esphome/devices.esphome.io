@@ -6,10 +6,12 @@ esp32:
   variant: esp32s3
   framework:
     type: esp-idf
+    advanced:
+      # Keeps the display running during flash writes, such as an OTA update
+      execute_from_psram: true
 
 logger:
   hardware_uart: UART0
-  baud_rate: 921600
 
 spi:
   - type: single
@@ -34,14 +36,14 @@ display:
   - platform: mipi_rgb
     model: GUITION-4848S040
     id: id_tft_display
-    show_test_card: true
-    # uncomment for placement with down-facing USB socket:
-    # rotation: 90°
 
 touchscreen:
   - platform: gt911
     display: id_tft_display
     id: id_tft_touch
+    transform:
+      mirror_x: true
+      mirror_y: true
 
 light:
   - platform: monochromatic
