@@ -134,12 +134,15 @@ Both options use the same hardware and wiring. Install one of them, not both:
 - **[Option 2](#option-2-scheduled-meals)** has eight meals at any time of day, and can save power on batteries. It is
   complete on its own and does not use `config.yaml`.
 
-Both send the events `esphome.feeder_food_dispensed`, `esphome.feeder_food_low` and `esphome.feeder_fault`, so the same
-Home Assistant automations work with either.
+Both send the events `esphome.feeder_food_dispensed`, `esphome.feeder_food_low` and `esphome.feeder_fault`, so Home
+Assistant automations can be shared. One difference: when option 2 gives up on a meal because the outlet stayed covered,
+it does not send `esphome.feeder_fault`. To be warned about missed meals, use its own event `esphome.petkit_solo_feed`,
+which is sent after every feed and every meal that was not served, with the outcome in `result` (here `outlet_blocked`).
 
 ## Hardware configuration
 
-The hardware: pins, motor outputs, sensors, ADCs and the RTC. Add your own `wifi:`, `api:` and `ota:`.
+For option 1 only. The hardware: pins, motor outputs, sensors, ADCs and the RTC. Add your own `wifi:`, `api:` and
+`ota:`.
 
 ```yaml file=config.yaml
 ```
